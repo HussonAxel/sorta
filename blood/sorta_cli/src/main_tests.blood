@@ -12,7 +12,7 @@ test "preview replays a mixed batch without reading the host" {
         for arg in ["tar.gz", "Archives", "été.TAR.GZ", "../bad.tar.gz", "note.gz", "last.tar.gz"] {
             std.sys.Env.Test.push_arg(arg)
         }
-        main()?
+        assert main()? == 0
         assert std.sys.Stdio.Capture.stdout_text()? == "MOVE été.TAR.GZ -> Archives/été.TAR.GZ\nKEEP note.gz\nMOVE last.tar.gz -> Archives/last.tar.gz\n"
         assert std.sys.Stdio.Capture.stderr_text()? == "Skipped invalid or hidden name\n"
     }
@@ -23,8 +23,20 @@ test "an invalid destination prevents the entire preview" {
         std.sys.Env.Test.push_arg("pdf")
         std.sys.Env.Test.push_arg("../outside")
         std.sys.Env.Test.push_arg("invoice.pdf")
-        main()?
+        assert main()? == 2
         assert std.sys.Stdio.Capture.stdout_text()? == ""
         assert std.sys.Stdio.Capture.stderr_text()? == "Usage: sorta-preview EXTENSION FOLDER FILENAME...\n"
+    }
+}
+
+test "simulate a YAML session with an early stay rule" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        for arg in ["--config-stdin", "draft.pdf", "invoice.PDF"] {
+            std.sys.Env.Test.push_arg(arg)
+        }
+        std.sys.Stdio.Capture.feed_text("top_rule_wins: true\nrules:\n  - {stay: true, keywords: [draft]}\n  - {folder: Docs, keywords: [.pdf]}\n")
+        assert main()? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "KEEP draft.pdf\nMOVE invoice.PDF -> Docs/invoice.PDF\n"
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
     }
 }

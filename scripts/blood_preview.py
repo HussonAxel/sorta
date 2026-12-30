@@ -1,0 +1,95 @@
+"""Smoke-test the compiled Blood preview against Sorta's shipped YAML and rule semantics."""
+
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+
+DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "crates/sorta-core/src/default_config.yaml"
+RULES = """top_rule_wins: true
+rules:
+  - stay: true
+    keywords: [draft]
+  - folder: Finance
+    keywords: [invoice, .csv]
+  - folder: Documents
+    keywords: [.pdf, .txt]
+"""
+
+
+class Preview(unittest.TestCase):
+    def preview(self, config, *names):
+        return subprocess.run(
+            [BINARY, "--config-stdin", *names],
+            input=config,
+            encoding="utf-8",
+            capture_output=True,
+            timeout=10,
+        )
+
+    def expect(self, config, cases):
+        result = self.preview(config, *cases)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        expected = "".join(
+            f"MOVE {name} -> {folder}/{name}\n" if folder else f"KEEP {name}\n"
+            for name, folder in cases.items()
+        )
+        self.assertEqual(result.stdout, expected)
+
+    def test_input_boundaries(self):
+        limit = 256 * 1024
+        padded = RULES.encode() + b"#" + b"x" * (limit - len(RULES.encode()) - 1)
+        for data, code in ((padded, 0), (padded + b"x", 2), (b"\xff", 2), (b"", 2)):
+            with self.subTest(size=len(data)):
+                result = subprocess.run(
+                    [BINARY, "--config-stdin", "letter.pdf"],
+                    input=data, capture_output=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual(result.stdout, b"" if code else b"MOVE letter.pdf -> Documents/letter.pdf\n")
+                self.assertEqual(bool(result.stderr), bool(code))
+
+    def test_shipped_rust_config(self):
+        self.expect(DEFAULT_CONFIG.read_text(encoding="utf-8"), {
+            "rapport final.PDF": "Documents",
+            "été.HeIc": "Images",
+            "clip.mkv": "Videos",
+            "track.flac": "Music",
+            "backup.tar.gz": "Archives",
+            "tool.AppImage": "Installers",
+            "photo.jpg.tmp": None,
+            "README": None,
+        })
+
+    def test_stay_and_first_match_win(self):
+        self.expect(RULES, {
+            "Draft invoice.pdf": None,
+            "2026-INVOICE.pdf": "Finance",
+            "myinvoice.bin": "Finance",
+            "numbers.CSV": "Finance",
+            "letter.pdf": "Documents",
+            "plain.txt": "Documents",
+            "picture.png": None,
+        })
+
+    def test_reject_entire_config_before_printing_any_decision(self):
+        for invalid in (
+            "  - folder: Bad\n    keywords: [",
+            "  - folder: ../outside\n    keywords: [.png]\n",
+            "  - folder: Images\n    keywords: [.png]\n    unknown: true\n",
+            "  - trash: true\n    keywords: [.png]\n",
+        ):
+            with self.subTest(invalid=invalid):
+                result = self.preview(RULES + invalid, "letter.pdf", "picture.png")
+                self.assertEqual(result.stdout, "")
+                self.assertTrue(result.stderr.strip())
+                self.assertEqual(result.returncode, 2)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("Usage: python3 blood_preview.py PATH_TO_SORTA_PREVIEW")
+    BINARY = Path(sys.argv.pop()).resolve(strict=True)
+    unittest.main()

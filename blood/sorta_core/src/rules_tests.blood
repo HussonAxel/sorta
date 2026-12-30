@@ -2,16 +2,16 @@ namespace sorta_core
 
 test "leave stops later matching moves" {
     let rules: Vec<Rule> = [
-        Rule { extension: "pdf", action: .Leave },
-        Rule { extension: ".PDF", action: .Move("Documents") }
+        Rule { keywords: ["pdf"], action: .Leave },
+        Rule { keywords: [".PDF"], action: .Move("Documents") }
     ]
     assert decide("Facture.PdF", rules) == .Some(.Leave)
 }
 
 test "compound extensions match the whole suffix in priority order" {
     let rules: Vec<Rule> = [
-        Rule { extension: ".tar.gz", action: .Move("Archives") },
-        Rule { extension: "gz", action: .Move("Compressed") }
+        Rule { keywords: [".tar.gz"], action: .Move("Archives") },
+        Rule { keywords: [".gz"], action: .Move("Compressed") }
     ]
     assert decide("été.TAR.GZ", rules) == .Some(.Move("Archives"))
     assert decide("report.gz", rules) == .Some(.Move("Compressed"))
@@ -21,9 +21,30 @@ test "compound extensions match the whole suffix in priority order" {
 
 test "missing extensions never become catch-all rules" {
     let rules: Vec<Rule> = [
-        Rule { extension: "", action: .Leave },
-        Rule { extension: ".", action: .Leave }
+        Rule { keywords: [""], action: .Leave },
+        Rule { keywords: ["."], action: .Leave }
     ]
     assert decide("README", rules) is .None
     assert decide("draft.", rules) is .None
+}
+
+test "any keyword can match the basename, including the extension" {
+    let rules: Vec<Rule> = [
+        Rule { keywords: [".csv", " ÉTÉ ", "invoice"], action: .Move("Work") },
+        Rule { keywords: [".pdf"], action: .Leave }
+    ]
+    assert decide("data.CSV", rules) == .Some(.Move("Work"))
+    assert decide("Projet-été.pdf", rules) == .Some(.Move("Work"))
+    assert decide("report.InvoiceBackup", rules) == .Some(.Move("Work"))
+    assert decide("report.pdf", rules) == .Some(.Leave)
+    assert decide("csv.tmp", rules) is .None
+}
+
+test "empty lists and whitespace cannot shadow a later rule" {
+    let rules: Vec<Rule> = [
+        Rule { keywords: [], action: .Leave },
+        Rule { keywords: ["  ", "\t"], action: .Leave },
+        Rule { keywords: [".txt"], action: .Move("Text") }
+    ]
+    assert decide("note.txt", rules) == .Some(.Move("Text"))
 }

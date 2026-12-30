@@ -2,4 +2,5 @@ Package {
     name: "sorta_parsers"
     src: "src"
     caps: []
+    deps: [Dep { name: "sorta_core", caps: [] }, Dep { name: "yaml", source: .Blood, caps: [] }]
 }

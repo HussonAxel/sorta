@@ -1,0 +1,38 @@
+namespace sorta_parsers
+
+test "YAML preserves ordered stay and move with mixed keyword lists" {
+    let source = "top_rule_wins: true\nrules:\n  - stay: true\n    keywords: ['  Keep  ']\n  - folder: Mes documents\n    keywords: [.PDF, .doc, facture]\n"
+    let rules = parse(source)
+    assert rules is .Some(_)
+    if rules is .Some(items) {
+        assert items.len() == 2
+        assert sorta_core.decide("Keep.PDF", items) == .Some(.Leave)
+        assert sorta_core.decide("FACTURE.txt", items) == .Some(.Move("Mes documents"))
+        assert sorta_core.decide("a.Doc", items) == .Some(.Move("Mes documents"))
+        assert sorta_core.decide("a.jpg", items) is .None
+    }
+}
+
+test "YAML refuses malformed unsupported or unordered configurations" {
+    for source in ["", "rules: [", "rules: [{folder: A, keywords: [.txt]}]",
+        "top_rule_wins: false\nrules: [{folder: A, keywords: [.txt]}]",
+        "top_rule_wins: true\nrules: []", "top_rule_wins: true\nrules: {}",
+        "top_rule_wins: true\nignore: []\nrules: [{folder: A, keywords: [.txt]}]",
+        "top_rule_wins: true\nrules: [{folder: A, keywords: [.txt]}]\n---\nrules: []"] {
+        assert parse(source) is .None
+    }
+}
+
+test "YAML refuses a bad rule even after a valid one" {
+    for bad in ["folder: A, keywords: []", "folder: A, keywords: x", "folder: A, keywords: [null]",
+        "folder: A, keywords: [true]", "folder: A, keywords: [2]", "folder: A, keywords: ['  ']",
+        "folder: A, keywords: ['!x']", "folder: A, keywords: ['regex(x)']", "folder: A, keywords: ['*']",
+        "folder: A, keywords: [.txt], trash: true", "folder: A, keywords: [.txt], folder: B",
+        "stay: false, keywords: [.txt]", "stay: 'true', keywords: [.txt]", "folder: A, keywords: [.txt], stay: true",
+        "folder: ../A, keywords: [.txt]", "folder: 'C:\\A', keywords: [.txt]", "folder: .hidden, keywords: [.txt]",
+        "folder: '{year}', keywords: [.txt]", "folder: ' ', keywords: [.txt]",
+        "folder: &a A, keywords: [*a]", "folder: !!str A, keywords: [.txt]"] {
+        let source = "top_rule_wins: true\nrules:\n  - {folder: A, keywords: [.ok]}\n  - {$bad}\n"
+        assert parse(source) is .None
+    }
+}

@@ -3,5 +3,5 @@ Package {
     src: "src"
     caps: [.Env, .Stdio]
     entry: "sorta_cli.main"
-    deps: [Dep { name: "sorta_core", caps: [] }]
+    deps: [Dep { name: "sorta_core", caps: [] }, Dep { name: "sorta_parsers", caps: [] }]
 }

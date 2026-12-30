@@ -1,1 +1,79 @@
 namespace sorta_parsers
+
+/// Maximum size of one input document in bytes, shared with the CLI reader.
+pub fn input_limit() -> u64 { 262144u64 }
+
+/// Accept a complete ordered configuration or reject the whole preview.
+/// Legacy configs without top_rule_wins reverse priority in Rust.
+pub fn parse(text: str) -> Option<Vec<sorta_core.Rule>> {
+    let limits = yaml.Options {
+        max_input_bytes: input_limit(), max_decoded_bytes: input_limit(),
+        max_depth: 8, max_nodes: 8192, max_alias_expansions: 0,
+        allow_duplicate_keys: false, validate_aliases: true
+    }
+    let .Ok(doc) = (try yaml.parse_with(text, limits)) else { return .None }
+    let root = doc.root_id() ?? return .None
+    if doc.kind(root) != .Map || doc.pair_count(root) != 2 { return .None }
+    // Disallow indirect values and type overrides, including on mapping keys.
+    for i in root.idx..doc.subtree_end(root) {
+        let id = yaml.NodeId { idx: i }
+        if doc.kind(id) == .Alias || doc.tag(id) is .Some(_) || doc.anchor(id) is .Some(_) { return .None }
+    }
+    let order = doc.get(root, "top_rule_wins") ?? return .None
+    if doc.as_bool(order) != .Some(true) { return .None }
+    let seq = doc.get(root, "rules") ?? return .None
+    if doc.kind(seq) != .Seq { return .None }
+    let rules: Vec<sorta_core.Rule> = []
+    let node = doc.first_child(seq)
+    while node is .Some(id) {
+        let rule = parse_rule(doc, id) ?? return .None
+        rules.push(rule)
+        node = doc.next_child(seq, id)
+    }
+    if rules.len() == 0 { return .None }
+    .Some(rules)
+}
+
+priv fn scalar(doc: yaml.Doc, id: yaml.NodeId) -> Option<str> {
+    if doc.is_null(id) || doc.as_bool(id) is .Some(_) || doc.as_i64(id) is .Some(_) ||
+        doc.as_u64(id) is .Some(_) || doc.as_f64(id) is .Some(_) { return .None }
+    let value = doc.as_str(id) ?? return .None
+    for byte in std.bytes.of_str(value) {
+        if byte < 32 || byte == 127 { return .None }
+    }
+    .Some(value)
+}
+
+priv fn destination(value: str) -> bool {
+    if value == "" || value != std.text.trim(value) || value.starts_with(".") || value.ends_with(".") { return false }
+    for part in ["/", "\\", ":", "{", "}", "*", "?", "<", ">", "|", "\""] {
+        if value.contains(part) { return false }
+    }
+    true
+}
+
+priv fn parse_rule(doc: yaml.Doc, id: yaml.NodeId) -> Option<sorta_core.Rule> {
+    if doc.kind(id) != .Map || doc.pair_count(id) != 2 { return .None }
+    let seq = doc.get(id, "keywords") ?? return .None
+    if doc.kind(seq) != .Seq { return .None }
+    let keywords: Vec<str> = []
+    let node = doc.first_child(seq)
+    while node is .Some(item) {
+        let raw = scalar(doc, item) ?? return .None
+        let word = std.text.trim(raw)
+        if word == "" || word == "." || word == "*" || word.starts_with("!") || word.starts_with("regex(") { return .None }
+        keywords.push(word)
+        node = doc.next_child(seq, item)
+    }
+    if keywords.len() == 0 { return .None }
+    let action: sorta_core.Action = if doc.get(id, "folder") is .Some(folder) {
+        let value = scalar(doc, folder) ?? return .None
+        if !destination(value) { return .None }
+        .Move(value)
+    } else {
+        let stay = doc.get(id, "stay") ?? return .None
+        if doc.as_bool(stay) != .Some(true) { return .None }
+        .Leave
+    }
+    .Some(sorta_core.Rule { keywords, action })
+}

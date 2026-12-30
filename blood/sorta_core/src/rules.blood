@@ -7,20 +7,23 @@ pub enum Action {
 }
 
 pub struct Rule {
-    pub extension: str
+    pub keywords: Vec<str>
     pub action: Action
 }
 
 /// Evaluate a basename in rule order. Leave terminates the search just like Move.
-/// Extensions may include the leading dot and multiple segments such as tar.gz.
+/// A leading dot selects a suffix (including .tar.gz), other words match anywhere.
+/// The first hit among a rule’s keywords is sufficient. Inputs are literal patterns.
 /// This only selects an action. A destination still requires validation before use.
 pub fn decide(name: str, rules: [Rule]) -> Option<Action> {
     let lower = std.text.lower(name)
     for rule in rules {
-        let extension = std.text.lower(rule.extension)
-        if extension == "" || extension == "." { continue }
-        let suffix = if extension.starts_with(".") { extension } else { ".$extension" }
-        if lower.ends_with(suffix) { return .Some(rule.action.clone()) }
+        for word in rule.keywords {
+            let key = std.text.lower(std.text.trim_view(word))
+            if key == "" || key == "." { continue }
+            let hit = if key.starts_with(".") { lower.ends_with(key) } else { lower.contains(key) }
+            if hit { return .Some(rule.action.clone()) }
+        }
     }
     .None
 }

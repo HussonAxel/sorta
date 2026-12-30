@@ -27,10 +27,12 @@ jobs:
           mkdir toolchain
           tar -xzf blood.tar.gz -C toolchain
           echo "$RUNNER_TEMP/toolchain" >> "$GITHUB_PATH"
+      - run: blood pkg fetch --frozen
       - run: blood check --offline
       - run: blood lint
       - run: blood test --offline
       - run: blood build --offline --dev sorta_cli.main -o "$RUNNER_TEMP/sorta-preview"
+      - run: python3 ../scripts/blood_preview.py "$RUNNER_TEMP/sorta-preview"
       - run: blood test --offline --guard
       - run: blood test --offline --asan
       - run: blood test --offline --tsan

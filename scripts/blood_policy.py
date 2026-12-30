@@ -1,5 +1,6 @@
 """Review any change to the preview's local-only dependency and capability graph."""
 
+from hashlib import sha256
 from pathlib import Path
 import unittest
 
@@ -10,7 +11,7 @@ MEMBERS = ("sorta_core", "sorta_cli", "sorta_app", "sorta_os", "sorta_words", "s
 
 def approved():
     # Omitted caps give local packages full host access. Require explicit caps
-    # and keep the preview closed to external dependencies, FFI and grants.
+    # and allow only the pinned YAML dependency, without FFI or extra grants.
     members = ", ".join(f'"{name}"' for name in MEMBERS)
     yield "workspace.blood", f'Workspace {{ toolchain: "0.0.28" members: [{members}] }}'
     for name in MEMBERS:
@@ -19,8 +20,10 @@ def approved():
             permissions = """
                 caps: [.Env, .Stdio]
                 entry: "sorta_cli.main"
-                deps: [Dep { name: "sorta_core", caps: [] }]
+                deps: [Dep { name: "sorta_core", caps: [] }, Dep { name: "sorta_parsers", caps: [] }]
             """
+        if name == "sorta_parsers":
+            permissions += ' deps: [Dep { name: "sorta_core", caps: [] }, Dep { name: "yaml", source: .Blood, caps: [] }]'
         yield f"{name}/package.blood", f'Package {{ name: "{name}" src: "src" {permissions} }}'
 
 
@@ -36,6 +39,13 @@ def check(manifests):
 
 
 class ManifestPolicy(unittest.TestCase):
+    def test_yaml_lock(self):
+        # Review the source, commit and content digest before changing the pin.
+        self.assertEqual(
+            sha256((ROOT / "package.lock").read_bytes()).hexdigest(),
+            "ff9a93d1eff01051964b5b107a40af4b1c1f2fe58e77fef59f4c3cb2a35cb12e",
+        )
+
     def test_workspace(self):
         actual = {
             str(path.relative_to(ROOT)): path.read_text()

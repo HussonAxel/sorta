@@ -1,15 +1,17 @@
 # Sorta en Blood
 
-Ce prototype Linux x86-64 prend une extension, un dossier cible et des noms de fichiers. Il affiche les décisions sans consulter le disque. Les noms cachés, chemins et caractères de contrôle ASCII sont ignorés. Le moteur prend la première règle applicable, y compris une règle qui laisse le fichier en place. La CLI construit une seule règle de déplacement.
+Ce prototype Linux x86-64 prévisualise le tri de noms de fichiers sans accès au disque. Il accepte une extension et un dossier ou une configuration YAML sur l’entrée standard. Les noms cachés, chemins et caractères de contrôle ASCII sont ignorés avec un diagnostic.
 
 Depuis ce dossier, avec [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) dans le PATH, exécuter
 
 ```sh
 python3 ../scripts/blood_policy.py
+blood pkg fetch --frozen
 blood check --offline
 blood lint
 blood test --offline --guard
 blood build --offline --dev sorta_cli.main -o /tmp/sorta-preview
+python3 ../scripts/blood_preview.py /tmp/sorta-preview
 /tmp/sorta-preview pdf Docs facture.PDF note.txt
 ```
 
@@ -18,11 +20,37 @@ MOVE facture.PDF -> Docs/facture.PDF
 KEEP note.txt
 ```
 
-Le résultat ne vérifie ni collisions ni permissions. Ne pas l’interpréter comme un script. Le chargement YAML, le parcours de dossiers, les écritures, l’annulation et l’interface restent à développer. Quatre des six modules sont réservés à ces étapes.
+## Charger plusieurs règles
+
+Tester la configuration fournie par Sorta depuis ce dossier avec
+
+```sh
+/tmp/sorta-preview --config-stdin facture.PDF photo.jpg archive.tar.gz README \
+  < ../crates/sorta-core/src/default_config.yaml
+```
+
+Pour garder les brouillons sur place avant de classer les autres documents, utiliser par exemple
+
+```sh
+/tmp/sorta-preview --config-stdin brouillon.pdf facture.csv lettre.pdf <<'YAML'
+top_rule_wins: true
+rules:
+  - stay: true
+    keywords: [brouillon]
+  - folder: Documents
+    keywords: [.pdf, .csv, facture]
+YAML
+```
+
+La première règle correspondante décide. Un seul mot-clé suffit. Un point initial indique un suffixe, y compris composé. Les autres mots sont recherchés dans le nom entier, extension incluse. La recherche ignore la casse, avec des différences Unicode possibles par rapport à Rust, notamment pour les accents décomposés.
+
+Le prototype exige `top_rule_wins: true`, une liste non vide de règles avec `keywords` et soit `stay: true`, soit un dossier simple. Il refuse le document entier avant toute décision si une règle est invalide ou non prise en charge. Le code de sortie 2 signale une configuration ou une invocation invalide. Limites du YAML UTF-8 de 256 Kio, 8 niveaux et 8 192 nœuds. Les alias, expressions régulières et suppressions sont exclus.
+
+Le résultat ne vérifie ni collisions ni permissions. Ne pas l’interpréter comme un script. Le parcours de dossiers, les écritures, l’annulation et l’interface restent à développer.
 
 ## Limites de sécurité
 
-Seule la CLI reçoit Env et Stdio pour lire les arguments et afficher les décisions. Env permet aussi de lire les variables d’environnement. Le moteur ne reçoit aucune capacité. La CI compare les manifestes à une liste approuvée et vérifie que le compilateur refuse de fournir Net au point d’entrée. Cela ne prouve pas l’absence de toute télémétrie. Le compilateur et son runtime restent dans le périmètre de confiance. Le téléchargement de la toolchain requiert le réseau en CI.
+Seule la CLI reçoit Env et Stdio pour lire les arguments et afficher les décisions. Env permet aussi de lire les variables d’environnement. Le moteur ne reçoit aucune capacité. La CI compare les manifestes à une liste approuvée et vérifie que le compilateur refuse de fournir Net au point d’entrée. Cela ne prouve pas l’absence de toute télémétrie. Le compilateur et son runtime restent dans le périmètre de confiance. La préparation de la CI télécharge le compilateur et la dépendance YAML verrouillée. Le parseur et le moteur ne reçoivent aucune capacité système.
 
 Le code Rust, ses scripts d’installation et le site historique restent dans le dépôt comme références. Ces contrôles concernent uniquement la version Blood.
 
@@ -32,7 +60,7 @@ Le code Rust, ses scripts d’installation et le site historique restent dans le
 - [Bleed](https://github.com/anomalyco/bleed/blob/HEAD/workspace.blood) et [Napkin Canvas](https://github.com/rassul-red/napkin-canvas/blob/HEAD/workspace.blood) séparent les modules dans un workspace avec une version commune.
 - [Transfuse](https://github.com/s-kris/transfuse/blob/HEAD/src/app_tests.blood) et [Blood Web](https://github.com/anomalyco/blood-web/blob/HEAD/examples/blood-lang/worker/worker_tests.blood) illustrent les tests locaux avec entrées synthétiques. Pour les futurs tests disque, utiliser des dossiers temporaires avec nettoyage différé.
 
-Prochaine étape dans la [roadmap](../docs/blood-rewrite/ROADMAP.md) — charger des règles YAML en mémoire et comparer les décisions aux fixtures Rust avant toute écriture.
+Prochaine étape dans la [roadmap](../docs/blood-rewrite/ROADMAP.md) — étendre les conditions et comparer les décisions des deux moteurs sur les mêmes entrées avant toute écriture.
 
 ## Conventions pour les prochains modules
 
