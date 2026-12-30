@@ -24,9 +24,11 @@ test "YAML refuses malformed unsupported or unordered configurations" {
 }
 
 test "YAML refuses a bad rule even after a valid one" {
-    for bad in ["folder: A, keywords: []", "folder: A, keywords: x", "folder: A, keywords: [null]",
+    for bad in ["folder: A, keywords: [.pdf], match: typo", "folder: A, catch_all: false",
+        "folder: A, catch_all: true, extra: true", "folder: A, catch_all: yes",
+        "folder: A, keywords: []", "folder: A, keywords: x", "folder: A, keywords: [null]",
         "folder: A, keywords: [true]", "folder: A, keywords: [2]", "folder: A, keywords: ['  ']",
-        "folder: A, keywords: ['!x']", "folder: A, keywords: ['regex(x)']", "folder: A, keywords: ['*']",
+        "folder: A, keywords: ['!']", "folder: A, keywords: ['regex(x)']", "folder: A, keywords: ['! regex(x)']",
         "folder: A, keywords: [.txt], trash: true", "folder: A, keywords: [.txt], folder: B",
         "stay: false, keywords: [.txt]", "stay: 'true', keywords: [.txt]", "folder: A, keywords: [.txt], stay: true",
         "folder: ../A, keywords: [.txt]", "folder: 'C:\\A', keywords: [.txt]", "folder: .hidden, keywords: [.txt]",
@@ -34,5 +36,18 @@ test "YAML refuses a bad rule even after a valid one" {
         "folder: &a A, keywords: [*a]", "folder: !!str A, keywords: [.txt]"] {
         let source = "top_rule_wins: true\nrules:\n  - {folder: A, keywords: [.ok]}\n  - {$bad}\n"
         assert parse(source) is .None
+    }
+}
+
+test "YAML all honors exclusions before a fallback" {
+    for fallback in ["catch_all: true", "keywords: ['*'], match: any"] {
+        let source = "top_rule_wins: true\nrules:\n  - {folder: Tax, keywords: [tax, .pdf, '!draft'], match: ALL}\n  - {folder: Other, $fallback}\n"
+        let rules = parse(source)
+        assert rules is .Some(_)
+        if rules is .Some(items) {
+            assert sorta_core.decide("tax.pdf", items) == .Some(.Move("Tax"))
+            assert sorta_core.decide("tax-draft.pdf", items) == .Some(.Move("Other"))
+            assert sorta_core.decide("tax.csv", items) == .Some(.Move("Other"))
+        }
     }
 }

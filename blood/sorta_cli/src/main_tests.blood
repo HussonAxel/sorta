@@ -40,3 +40,14 @@ test "simulate a YAML session with an early stay rule" {
         assert std.sys.Stdio.Capture.stderr_text()? == ""
     }
 }
+
+test "why distinguishes explicit stay from unmatched files and numbers rules from one" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        for arg in ["--why", "draft.pdf", "invoice.pdf", "draft.txt", "note.txt"] {
+            std.sys.Env.Test.push_arg(arg)
+        }
+        std.sys.Stdio.Capture.feed_text("top_rule_wins: true\nrules:\n  - {stay: true, match: all, keywords: [.pdf, draft]}\n  - {folder: Docs, keywords: [.pdf]}\n")
+        assert main()? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "RULE 1: KEEP draft.pdf\nRULE 2: MOVE invoice.pdf -> Docs/invoice.pdf\nNO MATCH: KEEP draft.txt\nNO MATCH: KEEP note.txt\n"
+    }
+}

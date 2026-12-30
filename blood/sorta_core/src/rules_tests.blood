@@ -2,16 +2,16 @@ namespace sorta_core
 
 test "leave stops later matching moves" {
     let rules: Vec<Rule> = [
-        Rule { keywords: ["pdf"], action: .Leave },
-        Rule { keywords: [".PDF"], action: .Move("Documents") }
+        Rule { match_all: false, keywords: ["pdf"], action: .Leave },
+        Rule { match_all: false, keywords: [".PDF"], action: .Move("Documents") }
     ]
     assert decide("Facture.PdF", rules) == .Some(.Leave)
 }
 
 test "compound extensions match the whole suffix in priority order" {
     let rules: Vec<Rule> = [
-        Rule { keywords: [".tar.gz"], action: .Move("Archives") },
-        Rule { keywords: [".gz"], action: .Move("Compressed") }
+        Rule { match_all: false, keywords: [".tar.gz"], action: .Move("Archives") },
+        Rule { match_all: false, keywords: [".gz"], action: .Move("Compressed") }
     ]
     assert decide("été.TAR.GZ", rules) == .Some(.Move("Archives"))
     assert decide("report.gz", rules) == .Some(.Move("Compressed"))
@@ -21,8 +21,8 @@ test "compound extensions match the whole suffix in priority order" {
 
 test "missing extensions never become catch-all rules" {
     let rules: Vec<Rule> = [
-        Rule { keywords: [""], action: .Leave },
-        Rule { keywords: ["."], action: .Leave }
+        Rule { match_all: false, keywords: [""], action: .Leave },
+        Rule { match_all: false, keywords: ["."], action: .Leave }
     ]
     assert decide("README", rules) is .None
     assert decide("draft.", rules) is .None
@@ -30,8 +30,8 @@ test "missing extensions never become catch-all rules" {
 
 test "any keyword can match the basename, including the extension" {
     let rules: Vec<Rule> = [
-        Rule { keywords: [".csv", " ÉTÉ ", "invoice"], action: .Move("Work") },
-        Rule { keywords: [".pdf"], action: .Leave }
+        Rule { match_all: false, keywords: [".csv", " ÉTÉ ", "invoice"], action: .Move("Work") },
+        Rule { match_all: false, keywords: [".pdf"], action: .Leave }
     ]
     assert decide("data.CSV", rules) == .Some(.Move("Work"))
     assert decide("Projet-été.pdf", rules) == .Some(.Move("Work"))
@@ -42,9 +42,33 @@ test "any keyword can match the basename, including the extension" {
 
 test "empty lists and whitespace cannot shadow a later rule" {
     let rules: Vec<Rule> = [
-        Rule { keywords: [], action: .Leave },
-        Rule { keywords: ["  ", "\t"], action: .Leave },
-        Rule { keywords: [".txt"], action: .Move("Text") }
+        Rule { match_all: false, keywords: [], action: .Leave },
+        Rule { match_all: false, keywords: ["  ", "\t"], action: .Leave },
+        Rule { match_all: false, keywords: [".txt"], action: .Move("Text") }
     ]
     assert decide("note.txt", rules) == .Some(.Move("Text"))
+}
+
+test "all requires every word and excludes drafts as in Rust" {
+    let rules: Vec<Rule> = [
+        Rule { match_all: true, keywords: ["tax", "2025", ".pdf", "!draft"], action: .Move("Tax") },
+        Rule { match_all: false, keywords: ["*"], action: .Leave }
+    ]
+    assert decide("Tax-2025.pdf", rules) == .Some(.Move("Tax"))
+    assert decide("tax-2025-DRAFT.PDF", rules) == .Some(.Leave)
+    assert decide("Tax-2025.pdf.tmp", rules) == .Some(.Leave)
+    assert first_match("other.pdf", rules) == .Some(1)
+    assert decide("other.pdf", rules) == .Some(.Leave)
+}
+
+test "any negates an individual keyword before disjunction" {
+    let rules: Vec<Rule> = [Rule { match_all: false, keywords: ["invoice", "! .pdf"], action: .Leave }]
+    assert first_match("invoice.pdf", rules) == .Some(0)
+    assert first_match("report.txt", rules) == .Some(0)
+    assert first_match("report.PDF", rules) is .None
+}
+
+test "empty conjunction and negated wildcard never match" {
+    assert first_match("README", [Rule { match_all: true, keywords: [], action: .Leave }]) is .None
+    assert first_match("README", [Rule { match_all: true, keywords: ["!*"], action: .Leave }]) is .None
 }

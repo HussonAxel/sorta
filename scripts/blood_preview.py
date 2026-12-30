@@ -74,12 +74,36 @@ class Preview(unittest.TestCase):
             "picture.png": None,
         })
 
+    def test_all_any_and_catch_all_in_priority_order(self):
+        config = """top_rule_wins: true
+rules:
+  - {folder: Tax, keywords: [tax, '2025', .pdf, '!draft'], match: all}
+  - {folder: Papers, keywords: [.pdf, invoice], match: any}
+  - {folder: Rest, catch_all: true}
+"""
+        self.expect(config, {
+            "Tax-2025.PDF": "Tax",
+            "tax-2025-DRAFT.pdf": "Papers",
+            "tax-2024.pdf": "Papers",
+            "invoice.csv": "Papers",
+            "tax-2025.txt": "Rest",
+            "README": "Rest",
+        })
+
+    def test_wildcard_with_negated_extension(self):
+        self.expect("""top_rule_wins: true
+rules:
+  - {folder: Archive, keywords: ['*', '!.tmp'], match: all}
+""", {"report.TMP": None, "file.tmp.txt": "Archive", "README": "Archive"})
+
     def test_reject_entire_config_before_printing_any_decision(self):
         for invalid in (
             "  - folder: Bad\n    keywords: [",
             "  - folder: ../outside\n    keywords: [.png]\n",
             "  - folder: Images\n    keywords: [.png]\n    unknown: true\n",
             "  - trash: true\n    keywords: [.png]\n",
+            "  - {folder: Images, keywords: [.png], match: unknown}\n",
+            "  - {folder: Images, keywords: [.png, '!regex(^draft)'], match: all}\n",
         ):
             with self.subTest(invalid=invalid):
                 result = self.preview(RULES + invalid, "letter.pdf", "picture.png")

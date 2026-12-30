@@ -8,22 +8,38 @@ pub enum Action {
 
 pub struct Rule {
     pub keywords: Vec<str>
+    pub match_all: bool
     pub action: Action
 }
 
-/// Evaluate a basename in rule order. Leave terminates the search just like Move.
-/// A leading dot selects a suffix (including .tar.gz), other words match anywhere.
-/// The first hit among a rule’s keywords is sufficient. Inputs are literal patterns.
-/// This only selects an action. A destination still requires validation before use.
-pub fn decide(name: str, rules: [Rule]) -> Option<Action> {
+priv fn keyword_matches(lower: str, word: str) -> bool {
+    let raw = std.text.trim(word)
+    let negate = raw.starts_with("!")
+    let pattern = if negate { std.text.strip_prefix(raw, "!") ?? return false } else { raw }
+    let key = std.text.lower(std.text.trim_view(pattern))
+    if key == "" || key == "." { return false }
+    let hit = if key == "*" { true } else if key.starts_with(".") { lower.ends_with(key) } else { lower.contains(key) }
+    hit != negate
+}
+
+priv fn accepts(lower: str, rule: Rule) -> bool {
+    if rule.keywords.len() == 0 { return false }
+    for word in rule.keywords {
+        if keyword_matches(lower, word) != rule.match_all { return !rule.match_all }
+    }
+    rule.match_all
+}
+
+/// Return the zero-based index of the first matching rule, including Leave.
+pub fn first_match(name: str, rules: [Rule]) -> Option<u64> {
     let lower = std.text.lower(name)
-    for rule in rules {
-        for word in rule.keywords {
-            let key = std.text.lower(std.text.trim_view(word))
-            if key == "" || key == "." { continue }
-            let hit = if key.starts_with(".") { lower.ends_with(key) } else { lower.contains(key) }
-            if hit { return .Some(rule.action.clone()) }
-        }
+    for i in 0u64..rules.len() {
+        if accepts(lower, rules[i]) { return .Some(i) }
     }
     .None
+}
+
+pub fn decide(name: str, rules: [Rule]) -> Option<Action> {
+    let i = first_match(name, rules) ?? return .None
+    .Some(rules[i].action.clone())
 }

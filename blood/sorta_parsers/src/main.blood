@@ -53,19 +53,39 @@ priv fn destination(value: str) -> bool {
 }
 
 priv fn parse_rule(doc: yaml.Doc, id: yaml.NodeId) -> Option<sorta_core.Rule> {
-    if doc.kind(id) != .Map || doc.pair_count(id) != 2 { return .None }
-    let seq = doc.get(id, "keywords") ?? return .None
-    if doc.kind(seq) != .Seq { return .None }
-    let keywords: Vec<str> = []
-    let node = doc.first_child(seq)
-    while node is .Some(item) {
-        let raw = scalar(doc, item) ?? return .None
-        let word = std.text.trim(raw)
-        if word == "" || word == "." || word == "*" || word.starts_with("!") || word.starts_with("regex(") { return .None }
-        keywords.push(word)
-        node = doc.next_child(seq, item)
+    if doc.kind(id) != .Map { return .None }
+    // Count one action and each recognized option. Reject unconsumed keys.
+    let fields = 1u64
+    let match_all = false
+    if doc.get(id, "match") is .Some(mode) {
+        fields += 1
+        let text = scalar(doc, mode) ?? return .None
+        match std.text.lower(text) {
+            "all" => match_all = true
+            "any" => {}
+            _ => return .None
+        }
     }
-    if keywords.len() == 0 { return .None }
+    let keywords: Vec<str> = []
+    if doc.get(id, "catch_all") is .Some(flag) {
+        fields += 1
+        let enabled = doc.as_bool(flag) ?? return .None
+        if enabled { keywords.push("*") }
+    }
+    if doc.get(id, "keywords") is .Some(seq) {
+        fields += 1
+        if doc.kind(seq) != .Seq || doc.first_child(seq) is .None { return .None }
+        let node = doc.first_child(seq)
+        while node is .Some(item) {
+            let raw = scalar(doc, item) ?? return .None
+            let word = std.text.trim(raw)
+            let bare = if word.starts_with("!") { std.text.trim(word[1..]) } else { word }
+            if bare == "" || bare == "." || bare.starts_with("regex(") { return .None }
+            keywords.push(word)
+            node = doc.next_child(seq, item)
+        }
+    }
+    if keywords.len() == 0 || doc.pair_count(id) != fields { return .None }
     let action: sorta_core.Action = if doc.get(id, "folder") is .Some(folder) {
         let value = scalar(doc, folder) ?? return .None
         if !destination(value) { return .None }
@@ -75,5 +95,5 @@ priv fn parse_rule(doc: yaml.Doc, id: yaml.NodeId) -> Option<sorta_core.Rule> {
         if doc.as_bool(stay) != .Some(true) { return .None }
         .Leave
     }
-    .Some(sorta_core.Rule { keywords, action })
+    .Some(sorta_core.Rule { keywords, action, match_all })
 }

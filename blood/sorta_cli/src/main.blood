@@ -18,13 +18,22 @@ priv fn read_config() -> Option<Vec<sorta_core.Rule>> needs { std.sys.Stdio } fa
     sorta_parsers.parse(text)
 }
 
-priv fn preview(rules: [sorta_core.Rule], start: u64) needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn preview(rules: [sorta_core.Rule], start: u64, explain: bool) needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     let i = start
     while std.sys.Env.arg(i) is .Some(name) {
         if component(name) {
-            match sorta_core.decide(name, rules) {
-                Option.Some(sorta_core.Action.Move(dest)) => std.sys.Stdio.write_out("MOVE $name -> $dest/$name\n")?
-                _ => std.sys.Stdio.write_out("KEEP $name\n")?
+            if sorta_core.first_match(name, rules) is .Some(index) {
+                if explain {
+                    let number = index + 1
+                    std.sys.Stdio.write_out("RULE $number: ")?
+                }
+                match rules[index].action {
+                    .Move(dest) => std.sys.Stdio.write_out("MOVE $name -> $dest/$name\n")?
+                    .Leave => std.sys.Stdio.write_out("KEEP $name\n")?
+                }
+            } else {
+                if explain { std.sys.Stdio.write_out("NO MATCH: ")? }
+                std.sys.Stdio.write_out("KEEP $name\n")?
             }
         } else {
             std.sys.Stdio.write_err_bytes("Skipped invalid or hidden name\n")?
@@ -35,13 +44,13 @@ priv fn preview(rules: [sorta_core.Rule], start: u64) needs { std.sys.Env, std.s
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     let ext = std.sys.Env.arg(0) ?? ""
-    if ext == "--config-stdin" {
+    if ext == "--config-stdin" || ext == "--why" {
         if std.sys.Env.arg(1) is Option.None {
-            std.sys.Stdio.write_err_bytes("Usage: sorta-preview --config-stdin FILENAME...\n")?
+            std.sys.Stdio.write_err_bytes("Usage: sorta-preview (--config-stdin | --why) FILENAME...\n")?
             return 2
         }
         if read_config()? is .Some(config) {
-            preview(config, 1)?
+            preview(config, 1, ext == "--why")?
             return 0
         } else {
             std.sys.Stdio.write_err_bytes("Invalid or unsupported YAML configuration (UTF-8, max 256 KiB)\n")?
@@ -53,7 +62,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_err_bytes("Usage: sorta-preview EXTENSION FOLDER FILENAME...\n")?
         return 2
     }
-    let rules = [sorta_core.Rule { keywords: [".$ext"], action: sorta_core.Action.Move(folder) }]
-    preview(rules, 2)?
+    let rules = [sorta_core.Rule { keywords: [".$ext"], match_all: false, action: sorta_core.Action.Move(folder) }]
+    preview(rules, 2, false)?
     0
 }

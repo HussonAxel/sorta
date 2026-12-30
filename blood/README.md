@@ -42,9 +42,33 @@ rules:
 YAML
 ```
 
-La première règle correspondante décide. Un seul mot-clé suffit. Un point initial indique un suffixe, y compris composé. Les autres mots sont recherchés dans le nom entier, extension incluse. La recherche ignore la casse, avec des différences Unicode possibles par rapport à Rust, notamment pour les accents décomposés.
+La première règle correspondante décide. Par défaut, un seul mot-clé suffit (`match: any`). Avec `match: all`, chaque condition doit être satisfaite. Un point initial indique un suffixe, y compris composé. Les autres mots sont recherchés dans le nom entier, extension incluse. La recherche ignore la casse, avec des différences Unicode possibles par rapport à Rust, notamment pour les accents décomposés.
 
-Le prototype exige `top_rule_wins: true`, une liste non vide de règles avec `keywords` et soit `stay: true`, soit un dossier simple. Il refuse le document entier avant toute décision si une règle est invalide ou non prise en charge. Le code de sortie 2 signale une configuration ou une invocation invalide. Limites du YAML UTF-8 de 256 Kio, 8 niveaux et 8 192 nœuds. Les alias, expressions régulières et suppressions sont exclus.
+## Identifier la règle retenue
+
+L’option `--why` lit le YAML sur l’entrée standard et indique le numéro de la première règle applicable, à partir de 1. `NO MATCH` distingue une absence de correspondance d’un maintien explicite par `stay`.
+
+```sh
+/tmp/sorta-preview --why facture.pdf brouillon.pdf notes.txt <<'YAML'
+top_rule_wins: true
+rules:
+  - folder: Documents
+    match: all
+    keywords: [.pdf, '!brouillon']
+  - stay: true
+    keywords: [brouillon]
+YAML
+```
+
+```text
+RULE 1: MOVE facture.pdf -> Documents/facture.pdf
+RULE 2: KEEP brouillon.pdf
+NO MATCH: KEEP notes.txt
+```
+
+Avec `match: any`, la négation est une alternative. Par exemple, `[.pdf, '!brouillon']` accepte aussi tout fichier sans « brouillon », quelle que soit son extension. Utiliser `all` pour exclure les brouillons des PDF. Entourer les négations, le joker `'*'` et les mots numériques comme `'2025'` de guillemets simples. Une dernière règle avec `catch_all: true` peut servir de destination par défaut.
+
+Le prototype exige `top_rule_wins: true`, une liste non vide de règles avec `keywords` ou `catch_all: true`, et soit `stay: true`, soit un dossier simple. Il refuse le document entier avant toute décision si une règle est invalide ou non prise en charge. Le code de sortie 2 signale une configuration ou une invocation invalide. Limites du YAML UTF-8 de 256 Kio, 8 niveaux et 8 192 nœuds. Les alias, expressions régulières et suppressions sont exclus.
 
 Le résultat ne vérifie ni collisions ni permissions. Ne pas l’interpréter comme un script. Le parcours de dossiers, les écritures, l’annulation et l’interface restent à développer.
 
