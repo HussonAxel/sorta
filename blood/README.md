@@ -1,5 +1,7 @@
 # Sorta en Blood
 
+[Parité fonctionnelle avec Sorta Rust](PARITY.md)
+
 Ce prototype Linux x86-64 prévisualise le tri de noms de fichiers sans accès au disque. Il accepte une extension et un dossier ou une configuration YAML sur l’entrée standard. Les noms cachés, chemins et caractères de contrôle ASCII sont ignorés avec un diagnostic.
 
 Depuis ce dossier, avec [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) dans le PATH, exécuter
@@ -42,11 +44,30 @@ rules:
 YAML
 ```
 
-La première règle correspondante décide. Par défaut, un seul mot-clé suffit (`match: any`). Avec `match: all`, chaque condition doit être satisfaite. Un point initial indique un suffixe, y compris composé. Les autres mots sont recherchés dans le nom entier, extension incluse. La recherche ignore la casse, avec des différences Unicode possibles par rapport à Rust, notamment pour les accents décomposés.
+La règle correspondante de priorité la plus élevée décide. À priorité égale, la première gagne. Par défaut, un seul mot-clé suffit (`match: any`). Avec `match: all`, chaque condition doit être satisfaite. Un point initial indique un suffixe, y compris composé. Les autres mots sont recherchés dans le nom entier, extension incluse. La recherche ignore la casse, avec des différences Unicode possibles par rapport à Rust, notamment pour les accents décomposés.
+
+## Combiner les critères et les priorités
+
+Chaque groupe de `all_of` doit correspondre. Dans un groupe, une seule alternative suffit. Les groupes s’ajoutent aux conditions de `keywords`. La priorité vaut 0 par défaut. Une valeur négative désactive la règle. Le champ `name` est accepté comme libellé et ne participe pas au tri.
+
+```sh
+/tmp/sorta-preview --why "Acme facture.pdf" "Acme brouillon facture.pdf" photo.jpg <<'YAML'
+top_rule_wins: true
+rules:
+  - folder: Documents
+    keywords: [.pdf, .docx]
+  - name: Factures Acme
+    priority: 5
+    folder: Comptabilité
+    all_of: [[.pdf, .docx], [facture, invoice], acme, '!brouillon']
+YAML
+```
+
+Le premier fichier rejoint Comptabilité dans l’aperçu, le second reste affecté à Documents et la photo ne correspond à aucune règle.
 
 ## Identifier la règle retenue
 
-L’option `--why` lit le YAML sur l’entrée standard et indique le numéro de la première règle applicable, à partir de 1. `NO MATCH` distingue une absence de correspondance d’un maintien explicite par `stay`.
+L’option `--why` lit le YAML sur l’entrée standard et indique le numéro de la règle gagnante dans le fichier, à partir de 1. `NO MATCH` distingue une absence de correspondance d’un maintien explicite par `stay`.
 
 ```sh
 /tmp/sorta-preview --why facture.pdf brouillon.pdf notes.txt <<'YAML'
@@ -68,7 +89,7 @@ NO MATCH: KEEP notes.txt
 
 Avec `match: any`, la négation est une alternative. Par exemple, `[.pdf, '!brouillon']` accepte aussi tout fichier sans « brouillon », quelle que soit son extension. Utiliser `all` pour exclure les brouillons des PDF. Entourer les négations, le joker `'*'` et les mots numériques comme `'2025'` de guillemets simples. Une dernière règle avec `catch_all: true` peut servir de destination par défaut.
 
-Le prototype exige `top_rule_wins: true`, une liste non vide de règles avec `keywords` ou `catch_all: true`, et soit `stay: true`, soit un dossier simple. Il refuse le document entier avant toute décision si une règle est invalide ou non prise en charge. Le code de sortie 2 signale une configuration ou une invocation invalide. Limites du YAML UTF-8 de 256 Kio, 8 niveaux et 8 192 nœuds. Les alias, expressions régulières et suppressions sont exclus.
+Le prototype exige `top_rule_wins: true`, une liste non vide de règles avec `keywords`, `all_of` ou `catch_all: true`, et soit `stay: true`, soit un dossier simple. Il refuse le document entier avant toute décision si une règle est invalide ou non prise en charge. Le code de sortie 2 signale une configuration ou une invocation invalide. Limites du YAML UTF-8 de 256 Kio, 8 niveaux et 8 192 nœuds. Les alias, expressions régulières et suppressions sont exclus.
 
 Le résultat ne vérifie ni collisions ni permissions. Ne pas l’interpréter comme un script. Le parcours de dossiers, les écritures, l’annulation et l’interface restent à développer.
 

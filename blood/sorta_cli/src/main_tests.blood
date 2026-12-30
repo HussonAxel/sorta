@@ -51,3 +51,26 @@ test "why distinguishes explicit stay from unmatched files and numbers rules fro
         assert std.sys.Stdio.Capture.stdout_text()? == "RULE 1: KEEP draft.pdf\nRULE 2: MOVE invoice.pdf -> Docs/invoice.pdf\nNO MATCH: KEEP draft.txt\nNO MATCH: KEEP note.txt\n"
     }
 }
+
+test "why reports source positions despite priority ties and disabled rules" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        for arg in ["--why", "invoice.pdf", "invoice.txt", "note.txt"] {
+            std.sys.Env.Test.push_arg(arg)
+        }
+        std.sys.Stdio.Capture.feed_text("top_rule_wins: true\nrules:\n  - {folder: Off, priority: -1, catch_all: true}\n  - {folder: General, catch_all: true}\n  - {folder: Bills, priority: 5, all_of: [[invoice, bill], .pdf]}\n  - {stay: true, priority: 5, keywords: [invoice]}\n")
+        assert main()? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "RULE 3: MOVE invoice.pdf -> Bills/invoice.pdf\nRULE 4: KEEP invoice.txt\nRULE 2: MOVE note.txt -> General/note.txt\n"
+    }
+}
+
+test "invalid priorities reject the whole preview" {
+    for value in ["true", "1.5", "high", "9223372036854775808"] {
+        provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+            std.sys.Env.Test.push_arg("--config-stdin")
+            std.sys.Env.Test.push_arg("invoice.pdf")
+            std.sys.Stdio.Capture.feed_text("top_rule_wins: true\nrules: [{folder: Bills, priority: $value, catch_all: true}]\n")
+            assert main()? == 2
+            assert std.sys.Stdio.Capture.stdout_text()? == ""
+        }
+    }
+}

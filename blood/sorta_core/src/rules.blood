@@ -7,7 +7,9 @@ pub enum Action {
 }
 
 pub struct Rule {
+    pub priority: i64
     pub keywords: Vec<str>
+    pub all_of: Vec<Vec<str>>
     pub match_all: bool
     pub action: Action
 }
@@ -22,21 +24,39 @@ priv fn keyword_matches(lower: str, word: str) -> bool {
     hit != negate
 }
 
-priv fn accepts(lower: str, rule: Rule) -> bool {
-    if rule.keywords.len() == 0 { return false }
-    for word in rule.keywords {
-        if keyword_matches(lower, word) != rule.match_all { return !rule.match_all }
+priv fn matches_words(lower: str, words: [str], require_all: bool) -> bool {
+    if words.len() == 0 { return false }
+    for word in words {
+        if keyword_matches(lower, word) != require_all { return !require_all }
     }
-    rule.match_all
+    require_all
 }
 
-/// Return the zero-based index of the first matching rule, including Leave.
+priv fn accepts(lower: str, rule: Rule) -> bool {
+    if rule.keywords.len() == 0 {
+        if rule.all_of.len() == 0 { return false }
+    } else if !matches_words(lower, rule.keywords, rule.match_all) {
+        return false
+    }
+    // Each all_of group is a disjunction, independent of the keyword match mode.
+    for group in rule.all_of {
+        if !matches_words(lower, group, false) { return false }
+    }
+    true
+}
+
+/// Return the original index of the highest priority match. Negative priorities disable a rule.
 pub fn first_match(name: str, rules: [Rule]) -> Option<u64> {
     let lower = std.text.lower(name)
+    let winner: Option<u64> = .None
+    let best: i64 = -1
     for i in 0u64..rules.len() {
-        if accepts(lower, rules[i]) { return .Some(i) }
+        if rules[i].priority > best && accepts(lower, rules[i]) {
+            best = rules[i].priority
+            winner = .Some(i)
+        }
     }
-    .None
+    winner
 }
 
 pub fn decide(name: str, rules: [Rule]) -> Option<Action> {

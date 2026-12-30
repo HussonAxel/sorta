@@ -90,6 +90,32 @@ rules:
             "README": "Rest",
         })
 
+    def test_every_list_of_words_has_to_fit(self):
+        # From config.rs::every_list_of_words_has_to_fit. A label never filters names.
+        self.expect("""top_rule_wins: true
+rules:
+  - {name: Client records, folder: Acme, all_of: [[.pdf, .docx], [invoice, bill], acme, '!draft']}
+  - {folder: Old, keywords: [invoice, .pdf]}
+""", {
+            "Acme invoice.pdf": "Acme",
+            "BILL acme.docx": "Acme",
+            "Acme invoice draft.pdf": "Old",
+            "Acme invoice.txt": "Old",
+            "Acme.pdf": "Old",
+            "Acme note.txt": None,
+        })
+
+    def test_all_of_requires_both_keywords_and_groups(self):
+        self.expect("""top_rule_wins: true
+rules:
+  - {folder: Acme, keywords: [.pdf, .docx], all_of: [[invoice, bill], acme, ['!draft']]}
+""", {
+            "Acme bill.docx": "Acme",
+            "Acme invoice.csv": None,
+            "invoice.pdf": None,
+            "Acme bill draft.pdf": None,
+        })
+
     def test_wildcard_with_negated_extension(self):
         self.expect("""top_rule_wins: true
 rules:
@@ -98,6 +124,10 @@ rules:
 
     def test_reject_entire_config_before_printing_any_decision(self):
         for invalid in (
+            "  - {folder: Lost, keywords: [note], all_of: [['regex(']]}\n",
+            "  - {folder: Empty, keywords: [note], all_of: [[]]}\n",
+            "  - {folder: Bad, all_of: invoice}\n",
+            "  - {folder: Bad, name: [label], keywords: [.png]}\n",
             "  - folder: Bad\n    keywords: [",
             "  - folder: ../outside\n    keywords: [.png]\n",
             "  - folder: Images\n    keywords: [.png]\n    unknown: true\n",

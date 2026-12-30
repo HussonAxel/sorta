@@ -62,7 +62,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_err_bytes("Usage: sorta-preview EXTENSION FOLDER FILENAME...\n")?
         return 2
     }
-    let rules = [sorta_core.Rule { keywords: [".$ext"], match_all: false, action: sorta_core.Action.Move(folder) }]
+    let rules = [sorta_core.Rule { keywords: [".$ext"], all_of: [], priority: 0, match_all: false, action: sorta_core.Action.Move(folder) }]
     preview(rules, 2, false)?
     0
 }

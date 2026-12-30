@@ -51,3 +51,24 @@ test "YAML all honors exclusions before a fallback" {
         }
     }
 }
+
+test "all_of accepts named rules with scalar and alternative groups" {
+    let source = "top_rule_wins: true\nrules:\n  - {name: Acme bills, priority: -3, folder: Acme, all_of: [[.pdf, .docx], [invoice, bill], acme, '!draft']}\n"
+    let rules = parse(source)
+    assert rules is .Some(_)
+    if rules is .Some(items) {
+        assert items[0].priority == -3
+        assert items[0].all_of.len() == 4
+        assert items[0].all_of[1][1] == "bill"
+        assert items[0].all_of[3][0] == "!draft"
+    }
+}
+
+test "all_of rejects malformed filters even with other valid conditions" {
+    for bad in ["all_of: []", "all_of: [[]]", "all_of: x", "all_of: [null]", "all_of: [{}]",
+        "all_of: [[[x]]]", "all_of: [[x, ' ']]", "all_of: ['!regex(x)']", "all_of: [[x, 'regex(y)']]",
+        "priority: true", "priority: 1.5", "priority: '3'", "name: []", "name: 42", "name: ' '", "name: Ok, extra: true"] {
+        let source = "top_rule_wins: true\nrules:\n  - {folder: A, keywords: [.pdf], $bad}\n"
+        assert parse(source) is .None
+    }
+}
