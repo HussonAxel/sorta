@@ -1,0 +1,25 @@
+namespace sorta_parsers
+
+/// Sorta uses SI units and rounds positive fractional bytes to the nearest byte.
+priv fn size_bytes(text: str) -> Option<u64> {
+    let value = std.text.trim(text)
+    let end = 0u64
+    while end < value.len() {
+        let c = value.byte(end)
+        if c != '.' && (c < '0' || c > '9') { break }
+        end += 1
+    }
+    if end == 0 { return .None }
+    let number = std.num.parse_f64(value[..end]) ?? return .None
+    let multiplier: f64 = match std.text.lower(std.text.trim_view(value[end..])) {
+        "byte" | "bytes" => 1.0
+        "k" | "kb" => 1000.0
+        "m" | "mb" => 1000000.0
+        "g" | "gb" => 1000000000.0
+        "t" | "tb" => 1000000000000.0
+        _ => return .None
+    }
+    let bytes = number * multiplier
+    if bytes < 1.0 || bytes >= 1e18 { return .None }
+    .Some(bytes.round().to_u64())
+}

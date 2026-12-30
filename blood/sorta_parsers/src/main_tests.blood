@@ -4,7 +4,8 @@ test "YAML preserves ordered stay and move with mixed keyword lists" {
     let source = "top_rule_wins: true\nrules:\n  - stay: true\n    keywords: ['  Keep  ']\n  - folder: Mes documents\n    keywords: [.PDF, .doc, facture]\n"
     let rules = parse(source)
     assert rules is .Some(_)
-    if rules is .Some(items) {
+    if rules is .Some(config) {
+        let items = config.rules
         assert items.len() == 2
         assert sorta_core.decide("Keep.PDF", items) == .Some(.Leave)
         assert sorta_core.decide("FACTURE.txt", items) == .Some(.Move("Mes documents"))
@@ -17,7 +18,7 @@ test "YAML refuses malformed unsupported or unordered configurations" {
     for source in ["", "rules: [", "rules: [{folder: A, keywords: [.txt]}]",
         "top_rule_wins: false\nrules: [{folder: A, keywords: [.txt]}]",
         "top_rule_wins: true\nrules: []", "top_rule_wins: true\nrules: {}",
-        "top_rule_wins: true\nignore: []\nrules: [{folder: A, keywords: [.txt]}]",
+        "top_rule_wins: true\nunknown: []\nrules: [{folder: A, keywords: [.txt]}]",
         "top_rule_wins: true\nrules: [{folder: A, keywords: [.txt]}]\n---\nrules: []"] {
         assert parse(source) is .None
     }
@@ -44,7 +45,8 @@ test "YAML all honors exclusions before a fallback" {
         let source = "top_rule_wins: true\nrules:\n  - {folder: Tax, keywords: [tax, .pdf, '!draft'], match: ALL}\n  - {folder: Other, $fallback}\n"
         let rules = parse(source)
         assert rules is .Some(_)
-        if rules is .Some(items) {
+        if rules is .Some(config) {
+        let items = config.rules
             assert sorta_core.decide("tax.pdf", items) == .Some(.Move("Tax"))
             assert sorta_core.decide("tax-draft.pdf", items) == .Some(.Move("Other"))
             assert sorta_core.decide("tax.csv", items) == .Some(.Move("Other"))
@@ -56,7 +58,8 @@ test "all_of accepts named rules with scalar and alternative groups" {
     let source = "top_rule_wins: true\nrules:\n  - {name: Acme bills, priority: -3, folder: Acme, all_of: [[.pdf, .docx], [invoice, bill], acme, '!draft']}\n"
     let rules = parse(source)
     assert rules is .Some(_)
-    if rules is .Some(items) {
+    if rules is .Some(config) {
+        let items = config.rules
         assert items[0].priority == -3
         assert items[0].all_of.len() == 4
         assert items[0].all_of[1][1] == "bill"

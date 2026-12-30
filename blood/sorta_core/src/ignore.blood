@@ -1,0 +1,106 @@
+namespace sorta_core
+
+priv fn scalars(text: str) -> Vec<std.text.Char> {
+    let result: Vec<std.text.Char> = []
+    let chars = std.text.chars(text)
+    while chars.next() is .Some(c) { result.push(c) }
+    result
+}
+
+priv fn class_item(p: [std.text.Char], start: u64) -> Option<(std.text.Char, u64)> {
+    if start >= p.len() || p[start] == 45 || p[start] == 93 { return .None }
+    let i = if p[start] == 92 { start + 1 } else { start }
+    if i >= p.len() { return .None }
+    .Some((p[i], i + 1))
+}
+
+/// Decode one literal, question mark, escape or bracket class. None means invalid syntax.
+priv fn glob_step(p: [std.text.Char], at: u64, c: std.text.Char) -> Option<(bool, u64)> {
+    let i = at + 1
+    if p[at] == 92 {
+        if i >= p.len() { return .None }
+        return .Some((p[i] == c, i + 1))
+    }
+    if p[at] != 91 { return .Some((p[at] == 63 || p[at] == c, i)) }
+    let negate = i < p.len() && p[i] == 94
+    if negate { i += 1 }
+    let hit = false
+    let first = i
+    while i < p.len() {
+        if p[i] == 93 && i > first { return .Some((hit != negate, i + 1)) }
+        let (low, next) = class_item(p, i) ?? return .None
+        i = next
+        if i < p.len() && p[i] == 45 {
+            let (high, end) = class_item(p, i + 1) ?? return .None
+            if low <= c && c <= high { hit = true }
+            i = end
+        } else if c == low { hit = true }
+    }
+    .None
+}
+
+priv fn leaf_pattern(pattern: str) -> str {
+    let raw = std.text.trim(pattern)
+    let leaf = std.text.strip_prefix(raw, "**/") ?? (std.text.strip_prefix(raw, "/") ?? raw)
+    std.text.strip_suffix(leaf, "/") ?? leaf
+}
+
+/// Only a single visible folder level is scanned. Do not silently drop unsupported paths.
+pub fn valid_ignore(pattern: str) -> bool {
+    let leaf = leaf_pattern(pattern)
+    if leaf == "" || leaf.contains("/") { return false }
+    let p = scalars(leaf)
+    let i = 0u64
+    while i < p.len() {
+        let (_, next) = glob_step(p, i, p[i]) ?? return false
+        i = next
+    }
+    true
+}
+
+priv fn glob(p: [std.text.Char], name: [std.text.Char]) -> bool {
+    let i = 0u64
+    let j = 0u64
+    let resume = 0u64
+    let skipped = 0u64
+    while j < name.len() {
+        if i < p.len() && p[i] == 42 {
+            i += 1
+            resume = i
+            skipped = j
+            continue
+        }
+        if i < p.len() {
+            let (hit, next) = glob_step(p, i, name[j]) ?? return false
+            if hit {
+                i = next
+                j += 1
+                continue
+            }
+        }
+        if resume == 0 { return false }
+        skipped += 1
+        j = skipped
+        i = resume
+    }
+    while i < p.len() && p[i] == 42 { i += 1 }
+    i == p.len()
+}
+
+pub fn ignored(name: str, patterns: [str]) -> bool {
+    if patterns.len() == 0 || name.contains("/") { return false }
+    let text = scalars(name)
+    for pattern in patterns {
+        if glob(scalars(leaf_pattern(pattern)), text) { return true }
+    }
+    false
+}
+
+/// Rust's UNFINISHED and IN_USE filename guards, independent of user rules.
+pub fn unfinished(name: str) -> bool {
+    let lower = std.text.lower(name)
+    for suffix in [".part", ".partial", ".crdownload", ".opdownload", ".download", ".filepart", ".crswap", ".aria2", ".ytdl", ".!qb", ".!ut", ".bc!", ".fdmdownload", ".dctmp", ".xltd", ".bt.td", ".dtapart", ".icloud", ".tmp", "~", ".dwl", ".dwl2", ".idlk", ".laccdb", ".ldb"] {
+        if lower.ends_with(suffix) { return true }
+    }
+    lower.contains(".part-frag") || (lower.len() >= 2 && lower.starts_with("#") && lower.ends_with("#"))
+}

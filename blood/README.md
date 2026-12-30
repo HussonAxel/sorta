@@ -2,7 +2,7 @@
 
 [Parité fonctionnelle avec Sorta Rust](PARITY.md)
 
-Ce prototype Linux x86-64 prévisualise le tri de noms de fichiers sans accès au disque. Il accepte une extension et un dossier ou une configuration YAML sur l’entrée standard. Les noms cachés, chemins et caractères de contrôle ASCII sont ignorés avec un diagnostic.
+Ce prototype Linux x86-64 prévisualise le tri de noms fournis ou de fichiers présents dans un dossier. Il accepte une extension et un dossier ou une configuration YAML sur l’entrée standard. Les noms cachés, chemins et caractères de contrôle ASCII sont ignorés avec un diagnostic.
 
 Depuis ce dossier, avec [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) dans le PATH, exécuter
 
@@ -21,6 +21,26 @@ python3 ../scripts/blood_preview.py /tmp/sorta-preview
 MOVE facture.PDF -> Docs/facture.PDF
 KEEP note.txt
 ```
+
+## Prévisualiser un dossier
+
+Depuis ce dossier, lancer le binaire compilé avec la configuration Rust ou une règle de taille.
+
+```sh
+/tmp/sorta-preview --scan "$HOME/Downloads" < ../crates/sorta-core/src/default_config.yaml
+/tmp/sorta-preview --scan-why "$HOME/Downloads" <<'YAML'
+top_rule_wins: true
+ignore: ['secret*', '*.bak']
+rules:
+  - folder: Archives
+    larger_than: 10 MB
+    smaller_than: 2 GB
+YAML
+```
+
+Le scan liste les fichiers ordinaires visibles du premier niveau, par nom. Il écarte les liens directs et les noms indiquant un téléchargement ou un verrou. Les répertoires parents du chemin peuvent contenir des liens. Les fichiers ne sont ni ouverts pour lire leur contenu ni déplacés. Le résultat représente un instantané non atomique.
+
+Les seuils sont stricts et décimaux (1 KB vaut 1 000 octets). Une règle de taille exige un scan. Les exclusions globales `ignore` s’appliquent aussi aux noms fournis en argument. Les motifs sont sensibles à la casse et acceptent notamment `*`, `?` et les classes comme `[a-z]`.
 
 ## Charger plusieurs règles
 
@@ -91,11 +111,11 @@ Avec `match: any`, la négation est une alternative. Par exemple, `[.pdf, '!brou
 
 Le prototype exige `top_rule_wins: true`, une liste non vide de règles avec `keywords`, `all_of` ou `catch_all: true`, et soit `stay: true`, soit un dossier simple. Il refuse le document entier avant toute décision si une règle est invalide ou non prise en charge. Le code de sortie 2 signale une configuration ou une invocation invalide. Limites du YAML UTF-8 de 256 Kio, 8 niveaux et 8 192 nœuds. Les alias, expressions régulières et suppressions sont exclus.
 
-Le résultat ne vérifie ni collisions ni permissions. Ne pas l’interpréter comme un script. Le parcours de dossiers, les écritures, l’annulation et l’interface restent à développer.
+Le résultat ne vérifie ni collisions ni permissions. Ne pas l’interpréter comme un script. Le parcours récursif, les écritures, l’annulation et l’interface restent à développer.
 
 ## Limites de sécurité
 
-Seule la CLI reçoit Env et Stdio pour lire les arguments et afficher les décisions. Env permet aussi de lire les variables d’environnement. Le moteur ne reçoit aucune capacité. La CI compare les manifestes à une liste approuvée et vérifie que le compilateur refuse de fournir Net au point d’entrée. Cela ne prouve pas l’absence de toute télémétrie. Le compilateur et son runtime restent dans le périmètre de confiance. La préparation de la CI télécharge le compilateur et la dépendance YAML verrouillée. Le parseur et le moteur ne reçoivent aucune capacité système.
+Seule la CLI reçoit Env et Stdio pour lire les arguments et afficher les décisions. Env permet aussi de lire les variables d’environnement. La CLI et sorta_os reçoivent Fs. Cette capacité permet techniquement les écritures. Le scan se limite aux listes et métadonnées par conception, sans confinement imposé par le système. La CI compare les manifestes à une liste approuvée et vérifie que le compilateur refuse de fournir Net au point d’entrée. Cela ne prouve pas l’absence de toute télémétrie. Le compilateur et son runtime restent dans le périmètre de confiance. La préparation de la CI télécharge le compilateur et la dépendance YAML verrouillée. Le parseur et le moteur ne reçoivent aucune capacité système.
 
 Le code Rust, ses scripts d’installation et le site historique restent dans le dépôt comme références. Ces contrôles concernent uniquement la version Blood.
 

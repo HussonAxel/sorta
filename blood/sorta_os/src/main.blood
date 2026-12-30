@@ -1,1 +1,26 @@
 namespace sorta_os
+
+pub struct File {
+    pub name: str
+    pub size: u64
+}
+
+/// Snapshot the visible regular files in one directory, without opening their contents.
+/// Propagate metadata errors rather than presenting a partial preview.
+pub fn scan(path: str) -> Vec<File> needs { std.sys.Fs } fails { std.sys.IoError } {
+    // POSIX resolves a trailing slash before lstat, even for a directory symlink.
+    let end = path.len()
+    while end > 1 && path.byte(end - 1) == 47 { end -= 1 }
+    if std.sys.Fs.stat(path[0..end].clone())?.kind != .Dir { fail std.sys.io(.Invalid, path) }
+    let entries = std.sys.Fs.list(path)?
+    let files: Vec<File> = []
+    for entry in entries {
+        if entry.hidden || entry.name.starts_with(".") || entry.kind != .File { continue }
+        let info = std.sys.Fs.stat(std.path.join(path, entry.name))?
+        if info.kind == .File {
+            files.push(File { name: entry.name.clone(), size: info.len })
+        }
+    }
+    files.sort_by(|a: File, b: File| -> std.Ordering { a.name.cmp(b.name) })
+    files
+}

@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from tempfile import TemporaryDirectory
 
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "crates/sorta-core/src/default_config.yaml"
@@ -37,6 +38,56 @@ class Preview(unittest.TestCase):
             for name, folder in cases.items()
         )
         self.assertEqual(result.stdout, expected)
+
+    def test_scan_is_shallow_ordered_and_read_only(self):
+        config = """top_rule_wins: true
+ignore: ['skip*']
+rules:
+  - {folder: Medium, larger_than: 1 KB, smaller_than: 1.5 KB, keywords: [.pdf]}
+  - {folder: Tiny, smaller_than: 1 KB}
+"""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "sub").mkdir()
+            for name, size in (("sub/child", 10), ("z.pdf", 1499), ("a.pdf", 1000),
+                               ("b.pdf", 1500), ("c", 1), ("skip.pdf", 1200),
+                               ("d.txt", 1200), (".hidden", 2), ("download.crdownload", 2)):
+                (root / name).write_bytes(b"x" * size)
+            (root / "link.pdf").symlink_to(root / "z.pdf")
+
+            def snapshot():
+                return {p.relative_to(root): (p.lstat().st_mtime_ns, p.read_bytes() if p.is_file() else None)
+                        for p in root.rglob("*")}
+
+            before = snapshot()
+            result = subprocess.run([BINARY, "--scan", root], input=config, text=True,
+                                    capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "KEEP a.pdf\nKEEP b.pdf\nMOVE c -> Tiny/c\nKEEP d.txt\nMOVE z.pdf -> Medium/z.pdf\n")
+            why = subprocess.run([BINARY, "--scan-why", root], input=config, text=True,
+                                 capture_output=True, timeout=10, check=True)
+            self.assertIn("RULE 1: MOVE z.pdf -> Medium/z.pdf", why.stdout)
+            self.assertIn("NO MATCH: KEEP a.pdf", why.stdout)
+            self.assertEqual(snapshot(), before)
+            with TemporaryDirectory() as other:
+                alias = Path(other) / "alias"
+                alias.symlink_to(root)
+                for path in (str(alias), str(alias) + "/", str(root / "missing")):
+                    bad = subprocess.run([BINARY, "--scan", path], input=config, text=True,
+                                         capture_output=True, timeout=10)
+                    self.assertGreater(bad.returncode, 0)
+                    self.assertEqual(bad.stdout, "")
+
+    def test_missing_metadata_cannot_trigger_a_fallback(self):
+        result = self.preview("top_rule_wins: true\nrules: [{folder: A, larger_than: 2 MB}, {folder: B, catch_all: true}]", "a")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("--scan", result.stderr)
+
+    def test_ignore_precedes_catch_all(self):
+        self.expect("top_rule_wins: true\nignore: ['*.tmp']\nrules: [{folder: A, catch_all: true}]", {"a.txt": "A"})
+        result = self.preview("top_rule_wins: true\nignore: ['*.tmp']\nrules: [{folder: A, catch_all: true}]", "a.tmp")
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
 
     def test_input_boundaries(self):
         limit = 256 * 1024

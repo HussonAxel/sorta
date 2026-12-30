@@ -1,5 +1,5 @@
 Package {
     name: "sorta_os"
     src: "src"
-    caps: []
+    caps: [.Fs]
 }

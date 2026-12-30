@@ -16,11 +16,12 @@ def approved():
     yield "workspace.blood", f'Workspace {{ toolchain: "0.0.28" members: [{members}] }}'
     for name in MEMBERS:
         permissions = "caps: []"
+        if name == "sorta_os": permissions = "caps: [.Fs]"
         if name == "sorta_cli":
             permissions = """
-                caps: [.Env, .Stdio]
+                caps: [.Env, .Stdio, .Fs]
                 entry: "sorta_cli.main"
-                deps: [Dep { name: "sorta_core", caps: [] }, Dep { name: "sorta_parsers", caps: [] }]
+                deps: [Dep { name: "sorta_core", caps: [] }, Dep { name: "sorta_parsers", caps: [] }, Dep { name: "sorta_os", caps: [.Fs] }]
             """
         if name == "sorta_parsers":
             permissions += ' deps: [Dep { name: "sorta_core", caps: [] }, Dep { name: "yaml", source: .Blood, caps: [] }]'
@@ -58,7 +59,7 @@ class ManifestPolicy(unittest.TestCase):
         for change in ("", "caps: [.Net]", "caps: [] test_caps: [.Net]", "caps: [] ffi: Ffi {}"):
             manifests = dict(approved())
             key = "sorta_cli/package.blood"
-            manifests[key] = manifests[key].replace("caps: [.Env, .Stdio]", change)
+            manifests[key] = manifests[key].replace("caps: [.Env, .Stdio, .Fs]", change)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 check(manifests)
 

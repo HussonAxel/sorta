@@ -1,7 +1,7 @@
 Package {
     name: "sorta_cli"
     src: "src"
-    caps: [.Env, .Stdio]
+    caps: [.Env, .Stdio, .Fs]
     entry: "sorta_cli.main"
-    deps: [Dep { name: "sorta_core", caps: [] }, Dep { name: "sorta_parsers", caps: [] }]
+    deps: [Dep { name: "sorta_core", caps: [] }, Dep { name: "sorta_parsers", caps: [] }, Dep { name: "sorta_os", caps: [.Fs] }]
 }

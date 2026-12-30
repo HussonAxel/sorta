@@ -1,0 +1,29 @@
+namespace sorta_os
+
+test "scan snapshots only visible regular files in lexical order" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/in/sub")?
+        std.sys.Fs.write("/in/z.txt", std.bytes.of_str("été"))?
+        std.sys.Fs.write("/in/a.txt", std.bytes.of_str(""))?
+        std.sys.Fs.write("/in/.hidden", std.bytes.of_str("hidden"))?
+        std.sys.Fs.write("/in/sub/child", std.bytes.of_str("nested"))?
+        std.sys.Fs.symlink("/in/z.txt", "/in/link")?
+        std.sys.Fs.symlink("/missing", "/in/dangling")?
+        let files = scan("/in")?
+        assert files.len() == 2
+        assert files[0].name == "a.txt" && files[0].size == 0
+        assert files[1].name == "z.txt" && files[1].size == 5
+    }
+}
+
+test "scan refuses missing roots and direct directory symlinks" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/in")?
+        std.sys.Fs.symlink("/in", "/link")?
+        assert scan("/in/")?.len() == 0
+        for path in ["/missing", "/link", "/link/"] {
+            let refused = try { let _ = scan(path)?; false } catch { std.sys.IoError { .. } => true }
+            assert refused
+        }
+    }
+}

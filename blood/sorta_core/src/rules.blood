@@ -7,6 +7,8 @@ pub enum Action {
 }
 
 pub struct Rule {
+    pub larger: Option<u64>
+    pub smaller: Option<u64>
     pub priority: i64
     pub keywords: Vec<str>
     pub all_of: Vec<Vec<str>>
@@ -47,11 +49,21 @@ priv fn accepts(lower: str, rule: Rule) -> bool {
 
 /// Return the original index of the highest priority match. Negative priorities disable a rule.
 pub fn first_match(name: str, rules: [Rule]) -> Option<u64> {
+    select_rule(name, rules, .None)
+}
+
+priv fn fits_size(rule: Rule, size: Option<u64>) -> bool {
+    if rule.larger is .Some(low) && (size ?? 0) <= low { return false }
+    if rule.smaller is .Some(high) && (size ?? high) >= high { return false }
+    true
+}
+
+pub fn select_rule(name: str, rules: [Rule], size: Option<u64>) -> Option<u64> {
     let lower = std.text.lower(name)
     let winner: Option<u64> = .None
     let best: i64 = -1
     for i in 0u64..rules.len() {
-        if rules[i].priority > best && accepts(lower, rules[i]) {
+        if rules[i].priority > best && fits_size(rules[i], size) && accepts(lower, rules[i]) {
             best = rules[i].priority
             winner = .Some(i)
         }

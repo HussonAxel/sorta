@@ -1,0 +1,32 @@
+namespace sorta_core
+
+test "ignore globs cover scalar wildcards escapes ranges and star retries" {
+    assert ignored("éxñçö", ["é*?[à-ü]\\ö"])
+    assert ignored("aXbYbZc", ["a*b*c"])
+    assert ignored("cat", ["?at"])
+    assert ignored("ç.pdf", ["?.pdf"])
+    assert ignored("*", ["\\*"])
+    assert ignored("bx", ["[a-c]x"])
+    assert ignored("bx", ["[^a]x"])
+    assert !ignored("ax", ["[^a]x"])
+    assert !ignored("photo.pdf.tmp", ["*.pdf"])
+    assert !ignored("photo.PDF", ["*.pdf"])
+    assert ignored("photo.pdf", ["save*", "**/*.pdf"])
+    assert ignored("photo.pdf", ["/photo.*"])
+}
+
+test "reject incomplete glob syntax and unsupported path patterns" {
+    for pattern in ["", " ", "[]", "[a-]", "[abc", "x\\", "src/*.log", "**/"] {
+        assert !valid_ignore(pattern)
+    }
+    for pattern in ["*.tmp", "a?b", "[^x]", "[a-z]", "a\\*", "**/abc"] {
+        assert valid_ignore(pattern)
+    }
+}
+
+test "unfinished download and lock checks are case insensitive" {
+    for name in ["file.tmp", "Movie.CRDOWNLOAD", "m.part-Frag02", "a~", "#a#", "sample.IDLK"] {
+        assert unfinished(name)
+    }
+    for name in ["file.tmp.pdf", "abc", "#", "film.iso"] { assert !unfinished(name) }
+}

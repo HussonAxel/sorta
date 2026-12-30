@@ -3,9 +3,14 @@ namespace sorta_parsers
 /// Maximum size of one input document in bytes, shared with the CLI reader.
 pub fn input_limit() -> u64 { 262144u64 }
 
+pub struct Config {
+    pub rules: Vec<sorta_core.Rule>
+    pub ignore: Vec<str>
+}
+
 /// Accept a complete ordered configuration or reject the whole preview.
 /// Legacy configs without top_rule_wins reverse priority in Rust.
-pub fn parse(text: str) -> Option<Vec<sorta_core.Rule>> {
+pub fn parse(text: str) -> Option<Config> {
     let limits = yaml.Options {
         max_input_bytes: input_limit(), max_decoded_bytes: input_limit(),
         max_depth: 8, max_nodes: 8192, max_alias_expansions: 0,
@@ -13,12 +18,23 @@ pub fn parse(text: str) -> Option<Vec<sorta_core.Rule>> {
     }
     let .Ok(doc) = (try yaml.parse_with(text, limits)) else { return .None }
     let root = doc.root_id() ?? return .None
-    if doc.kind(root) != .Map || doc.pair_count(root) != 2 { return .None }
+    if doc.kind(root) != .Map { return .None }
     // Disallow indirect values and type overrides, including on mapping keys.
     for i in root.idx..doc.subtree_end(root) {
         let id = yaml.NodeId { idx: i }
         if doc.kind(id) == .Alias || doc.tag(id) is .Some(_) || doc.anchor(id) is .Some(_) { return .None }
     }
+    let ignore: Vec<str> = []
+    if doc.get(root, "ignore") is .Some(list) {
+        if doc.kind(list) != .Seq || doc.pair_count(root) != 3 { return .None }
+        let cursor = doc.first_child(list)
+        while cursor is .Some(entry) {
+            let pattern = scalar(doc, entry) ?? return .None
+            if !sorta_core.valid_ignore(pattern) { return .None }
+            ignore.push(pattern)
+            cursor = doc.next_child(list, entry)
+        }
+    } else if doc.pair_count(root) != 2 { return .None }
     let order = doc.get(root, "top_rule_wins") ?? return .None
     if doc.as_bool(order) != .Some(true) { return .None }
     let seq = doc.get(root, "rules") ?? return .None
@@ -31,7 +47,7 @@ pub fn parse(text: str) -> Option<Vec<sorta_core.Rule>> {
         node = doc.next_child(seq, id)
     }
     if rules.len() == 0 { return .None }
-    .Some(rules)
+    .Some(Config { rules, ignore })
 }
 
 priv fn scalar(doc: yaml.Doc, id: yaml.NodeId) -> Option<str> {
@@ -119,6 +135,17 @@ priv fn parse_rule(doc: yaml.Doc, id: yaml.NodeId) -> Option<sorta_core.Rule> {
             node = doc.next_child(seq, item)
         }
     }
+    let larger: Option<u64> = .None
+    let smaller: Option<u64> = .None
+    if doc.get(id, "larger_than") is .Some(low) {
+        fields += 1
+        larger = .Some(size_bytes(scalar(doc, low) ?? return .None) ?? return .None)
+    }
+    if doc.get(id, "smaller_than") is .Some(high) {
+        fields += 1
+        smaller = .Some(size_bytes(scalar(doc, high) ?? return .None) ?? return .None)
+    }
+    if (larger is .Some(_) || smaller is .Some(_)) && keywords.len() == 0 && all_of.len() == 0 { keywords.push("*") }
     if (keywords.len() == 0 && all_of.len() == 0) || doc.pair_count(id) != fields { return .None }
     let action: sorta_core.Action = if doc.get(id, "folder") is .Some(folder) {
         let value = scalar(doc, folder) ?? return .None
@@ -129,5 +156,5 @@ priv fn parse_rule(doc: yaml.Doc, id: yaml.NodeId) -> Option<sorta_core.Rule> {
         if doc.as_bool(stay) != .Some(true) { return .None }
         .Leave
     }
-    .Some(sorta_core.Rule { keywords, action, match_all, all_of, priority })
+    .Some(sorta_core.Rule { larger, smaller, keywords, action, match_all, all_of, priority })
 }

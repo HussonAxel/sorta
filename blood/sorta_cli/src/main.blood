@@ -8,7 +8,7 @@ priv fn component(value: str) -> bool {
     true
 }
 
-priv fn read_config() -> Option<Vec<sorta_core.Rule>> needs { std.sys.Stdio } fails { std.sys.IoError } {
+priv fn read_config() -> Option<sorta_parsers.Config> needs { std.sys.Stdio } fails { std.sys.IoError } {
     let buf = std.bytes.Bytes.new()
     let limit = sorta_parsers.input_limit()
     while std.sys.Stdio.read_in_max(mut buf, limit + 1u64 - buf.len())? > 0u64 {
@@ -18,39 +18,60 @@ priv fn read_config() -> Option<Vec<sorta_core.Rule>> needs { std.sys.Stdio } fa
     sorta_parsers.parse(text)
 }
 
-priv fn preview(rules: [sorta_core.Rule], start: u64, explain: bool) needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
-    let i = start
-    while std.sys.Env.arg(i) is .Some(name) {
-        if component(name) {
-            if sorta_core.first_match(name, rules) is .Some(index) {
-                if explain {
-                    let number = index + 1
-                    std.sys.Stdio.write_out("RULE $number: ")?
-                }
-                match rules[index].action {
-                    .Move(dest) => std.sys.Stdio.write_out("MOVE $name -> $dest/$name\n")?
-                    .Leave => std.sys.Stdio.write_out("KEEP $name\n")?
-                }
-            } else {
-                if explain { std.sys.Stdio.write_out("NO MATCH: ")? }
-                std.sys.Stdio.write_out("KEEP $name\n")?
+priv fn show_file(name: str, size: Option<u64>, rules: [sorta_core.Rule], ignore: [str], explain: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if sorta_core.ignored(name, ignore) { return }
+    if component(name) {
+        if sorta_core.select_rule(name, rules, size) is .Some(index) {
+            if explain {
+                let number = index + 1
+                std.sys.Stdio.write_out("RULE $number: ")?
+            }
+            match rules[index].action {
+                .Move(dest) => std.sys.Stdio.write_out("MOVE $name -> $dest/$name\n")?
+                .Leave => std.sys.Stdio.write_out("KEEP $name\n")?
             }
         } else {
-            std.sys.Stdio.write_err_bytes("Skipped invalid or hidden name\n")?
+            if explain { std.sys.Stdio.write_out("NO MATCH: ")? }
+            std.sys.Stdio.write_out("KEEP $name\n")?
         }
+    } else {
+        std.sys.Stdio.write_err_bytes("Skipped invalid or hidden name\n")?
+    }
+}
+
+priv fn preview(rules: [sorta_core.Rule], ignore: [str], start: u64, explain: bool) needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let i = start
+    while std.sys.Env.arg(i) is .Some(name) {
+        show_file(name, .None, rules, ignore, explain)?
         i += 1
     }
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
     let ext = std.sys.Env.arg(0) ?? ""
-    if ext == "--config-stdin" || ext == "--why" {
-        if std.sys.Env.arg(1) is Option.None {
-            std.sys.Stdio.write_err_bytes("Usage: sorta-preview (--config-stdin | --why) FILENAME...\n")?
+    let scanning = ext == "--scan" || ext == "--scan-why"
+    if scanning || ext == "--config-stdin" || ext == "--why" {
+        if std.sys.Env.arg(1) is Option.None || (scanning && std.sys.Env.arg(2) is .Some(_)) {
+            std.sys.Stdio.write_err_bytes("Usage: sorta-preview (--config-stdin | --why) FILENAME... | --scan DIRECTORY\n")?
             return 2
         }
         if read_config()? is .Some(config) {
-            preview(config, 1, ext == "--why")?
+            if scanning {
+                let path = std.sys.Env.arg(1) ?? ""
+                let files = sorta_os.scan(path)?
+                for file in files {
+                    if sorta_core.unfinished(file.name) { continue }
+                    show_file(file.name, .Some(file.size), config.rules, config.ignore, ext == "--scan-why")?
+                }
+                return 0
+            }
+            for rule in config.rules {
+                if rule.larger is .Some(_) || rule.smaller is .Some(_) {
+                    std.sys.Stdio.write_err_bytes("Size filters require --scan DIRECTORY\n")?
+                    return 2
+                }
+            }
+            preview(config.rules, config.ignore, 1, ext == "--why")?
             return 0
         } else {
             std.sys.Stdio.write_err_bytes("Invalid or unsupported YAML configuration (UTF-8, max 256 KiB)\n")?
@@ -62,7 +83,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_err_bytes("Usage: sorta-preview EXTENSION FOLDER FILENAME...\n")?
         return 2
     }
-    let rules = [sorta_core.Rule { keywords: [".$ext"], all_of: [], priority: 0, match_all: false, action: sorta_core.Action.Move(folder) }]
-    preview(rules, 2, false)?
+    let rules = [sorta_core.Rule { larger: .None, smaller: .None, keywords: [".$ext"], all_of: [], priority: 0, match_all: false, action: sorta_core.Action.Move(folder) }]
+    preview(rules, [], 2, false)?
     0
 }

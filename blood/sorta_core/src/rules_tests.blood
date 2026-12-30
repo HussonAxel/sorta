@@ -2,16 +2,16 @@ namespace sorta_core
 
 test "leave stops later matching moves" {
     let rules: Vec<Rule> = [
-        Rule { priority: 0, all_of: [], match_all: false, keywords: ["pdf"], action: .Leave },
-        Rule { priority: 0, all_of: [], match_all: false, keywords: [".PDF"], action: .Move("Documents") }
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: ["pdf"], action: .Leave },
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: [".PDF"], action: .Move("Documents") }
     ]
     assert decide("Facture.PdF", rules) == .Some(.Leave)
 }
 
 test "compound extensions match the whole suffix in priority order" {
     let rules: Vec<Rule> = [
-        Rule { priority: 0, all_of: [], match_all: false, keywords: [".tar.gz"], action: .Move("Archives") },
-        Rule { priority: 0, all_of: [], match_all: false, keywords: [".gz"], action: .Move("Compressed") }
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: [".tar.gz"], action: .Move("Archives") },
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: [".gz"], action: .Move("Compressed") }
     ]
     assert decide("été.TAR.GZ", rules) == .Some(.Move("Archives"))
     assert decide("report.gz", rules) == .Some(.Move("Compressed"))
@@ -21,8 +21,8 @@ test "compound extensions match the whole suffix in priority order" {
 
 test "missing extensions never become catch-all rules" {
     let rules: Vec<Rule> = [
-        Rule { priority: 0, all_of: [], match_all: false, keywords: [""], action: .Leave },
-        Rule { priority: 0, all_of: [], match_all: false, keywords: ["."], action: .Leave }
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: [""], action: .Leave },
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: ["."], action: .Leave }
     ]
     assert decide("README", rules) is .None
     assert decide("draft.", rules) is .None
@@ -30,8 +30,8 @@ test "missing extensions never become catch-all rules" {
 
 test "any keyword can match the basename, including the extension" {
     let rules: Vec<Rule> = [
-        Rule { priority: 0, all_of: [], match_all: false, keywords: [".csv", " ÉTÉ ", "invoice"], action: .Move("Work") },
-        Rule { priority: 0, all_of: [], match_all: false, keywords: [".pdf"], action: .Leave }
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: [".csv", " ÉTÉ ", "invoice"], action: .Move("Work") },
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: [".pdf"], action: .Leave }
     ]
     assert decide("data.CSV", rules) == .Some(.Move("Work"))
     assert decide("Projet-été.pdf", rules) == .Some(.Move("Work"))
@@ -42,17 +42,17 @@ test "any keyword can match the basename, including the extension" {
 
 test "empty lists and whitespace cannot shadow a later rule" {
     let rules: Vec<Rule> = [
-        Rule { priority: 0, all_of: [], match_all: false, keywords: [], action: .Leave },
-        Rule { priority: 0, all_of: [], match_all: false, keywords: ["  ", "\t"], action: .Leave },
-        Rule { priority: 0, all_of: [], match_all: false, keywords: [".txt"], action: .Move("Text") }
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: [], action: .Leave },
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: ["  ", "\t"], action: .Leave },
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: [".txt"], action: .Move("Text") }
     ]
     assert decide("note.txt", rules) == .Some(.Move("Text"))
 }
 
 test "all requires every word and excludes drafts as in Rust" {
     let rules: Vec<Rule> = [
-        Rule { priority: 0, all_of: [], match_all: true, keywords: ["tax", "2025", ".pdf", "!draft"], action: .Move("Tax") },
-        Rule { priority: 0, all_of: [], match_all: false, keywords: ["*"], action: .Leave }
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: true, keywords: ["tax", "2025", ".pdf", "!draft"], action: .Move("Tax") },
+        Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: ["*"], action: .Leave }
     ]
     assert decide("Tax-2025.pdf", rules) == .Some(.Move("Tax"))
     assert decide("tax-2025-DRAFT.PDF", rules) == .Some(.Leave)
@@ -62,21 +62,21 @@ test "all requires every word and excludes drafts as in Rust" {
 }
 
 test "any negates an individual keyword before disjunction" {
-    let rules: Vec<Rule> = [Rule { priority: 0, all_of: [], match_all: false, keywords: ["invoice", "! .pdf"], action: .Leave }]
+    let rules: Vec<Rule> = [Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: false, keywords: ["invoice", "! .pdf"], action: .Leave }]
     assert first_match("invoice.pdf", rules) == .Some(0)
     assert first_match("report.txt", rules) == .Some(0)
     assert first_match("report.PDF", rules) is .None
 }
 
 test "empty conjunction and negated wildcard never match" {
-    assert first_match("README", [Rule { priority: 0, all_of: [], match_all: true, keywords: [], action: .Leave }]) is .None
-    assert first_match("README", [Rule { priority: 0, all_of: [], match_all: true, keywords: ["!*"], action: .Leave }]) is .None
+    assert first_match("README", [Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: true, keywords: [], action: .Leave }]) is .None
+    assert first_match("README", [Rule { larger: .None, smaller: .None, priority: 0, all_of: [], match_all: true, keywords: ["!*"], action: .Leave }]) is .None
 }
 
 test "grouped alternatives and exclusions follow Rust every_list_of_words_has_to_fit" {
     let rules: Vec<Rule> = [
-        Rule { priority: 0, keywords: [], match_all: false, all_of: [[".pdf", ".docx"], ["invoice", "bill"], ["acme"], ["!draft"]], action: .Move("Acme") },
-        Rule { priority: 0, keywords: ["invoice", ".pdf"], match_all: false, all_of: [], action: .Move("Old") }
+        Rule { larger: .None, smaller: .None, priority: 0, keywords: [], match_all: false, all_of: [[".pdf", ".docx"], ["invoice", "bill"], ["acme"], ["!draft"]], action: .Move("Acme") },
+        Rule { larger: .None, smaller: .None, priority: 0, keywords: ["invoice", ".pdf"], match_all: false, all_of: [], action: .Move("Old") }
     ]
     assert decide("Acme invoice.pdf", rules) == .Some(.Move("Acme"))
     assert decide("BILL acme.docx", rules) == .Some(.Move("Acme"))
@@ -88,21 +88,21 @@ test "grouped alternatives and exclusions follow Rust every_list_of_words_has_to
 
 test "all keywords and each group are required but alternatives within groups remain optional" {
     let rules: Vec<Rule> = [
-        Rule { priority: 0, keywords: ["work", "!draft"], match_all: true, all_of: [[".pdf", ".docx"]], action: .Leave }
+        Rule { larger: .None, smaller: .None, priority: 0, keywords: ["work", "!draft"], match_all: true, all_of: [[".pdf", ".docx"]], action: .Leave }
     ]
     assert first_match("work.pdf", rules) == .Some(0)
     for name in ["work.txt", "work draft.docx", "file.pdf"] {
         assert first_match(name, rules) is .None
     }
-    assert first_match("file.pdf", [Rule { priority: 0, keywords: ["*"], match_all: false, all_of: [[]], action: .Leave }]) is .None
+    assert first_match("file.pdf", [Rule { larger: .None, smaller: .None, priority: 0, keywords: ["*"], match_all: false, all_of: [[]], action: .Leave }]) is .None
 }
 
 test "higher priority wins while tied rules keep their source order and negative rules stay off" {
     let rules: Vec<Rule> = [
-        Rule { priority: -1, keywords: ["*"], all_of: [], match_all: false, action: .Leave },
-        Rule { priority: 0, keywords: [".pdf"], all_of: [], match_all: false, action: .Move("Docs") },
-        Rule { priority: 5, keywords: ["tax"], all_of: [], match_all: false, action: .Leave },
-        Rule { priority: 5, keywords: ["tax"], all_of: [], match_all: false, action: .Move("Tax") }
+        Rule { larger: .None, smaller: .None, priority: -1, keywords: ["*"], all_of: [], match_all: false, action: .Leave },
+        Rule { larger: .None, smaller: .None, priority: 0, keywords: [".pdf"], all_of: [], match_all: false, action: .Move("Docs") },
+        Rule { larger: .None, smaller: .None, priority: 5, keywords: ["tax"], all_of: [], match_all: false, action: .Leave },
+        Rule { larger: .None, smaller: .None, priority: 5, keywords: ["tax"], all_of: [], match_all: false, action: .Move("Tax") }
     ]
     assert first_match("tax.pdf", rules) == .Some(2)
     assert first_match("note.pdf", rules) == .Some(1)

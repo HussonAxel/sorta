@@ -1,0 +1,19 @@
+namespace sorta_parsers
+
+test "size thresholds use decimal units and round to whole bytes" {
+    assert size_bytes("100MB") == .Some(100000000)
+    assert size_bytes(" 1.5 gb ") == .Some(1500000000)
+    assert size_bytes("20 k") == .Some(20000)
+    assert size_bytes("12 bytes") == .Some(12)
+    assert size_bytes("2 TB") == .Some(2000000000000)
+    assert size_bytes(".5KB") == .Some(500)
+    assert size_bytes("1.5 byte") == .Some(2)
+    assert size_bytes("1.49 bytes") == .Some(1)
+}
+
+test "invalid size thresholds never loosen a rule" {
+    for input in ["", "100", "MB", "0 MB", "1.2.3 MB", "5 days", "9999999999 TB",
+        ".9 bytes", "-1 KB", "1e2 KB", "1 MiB", "1000000 TB", "1 KB more"] {
+        assert size_bytes(input) is .None
+    }
+}
