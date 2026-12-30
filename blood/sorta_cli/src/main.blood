@@ -29,10 +29,3 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
         i += 1
     }
 }
-
-test "preview accepts simple names and rejects paths and terminal controls" {
-    assert component("a b.pdf")
-    for value in ["", ".", "..", ".env", "../a", "a\\b", "a\nb"] {
-        assert !component(value)
-    }
-}

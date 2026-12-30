@@ -1,0 +1,30 @@
+namespace sorta_cli
+
+test "preview accepts simple names and rejects paths and terminal controls" {
+    assert component("a b.pdf")
+    for value in ["", ".", "..", ".env", "../a", "a\\b", "a\nb"] {
+        assert !component(value)
+    }
+}
+
+test "preview replays a mixed batch without reading the host" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        for arg in ["tar.gz", "Archives", "été.TAR.GZ", "../bad.tar.gz", "note.gz", "last.tar.gz"] {
+            std.sys.Env.Test.push_arg(arg)
+        }
+        main()?
+        assert std.sys.Stdio.Capture.stdout_text()? == "MOVE été.TAR.GZ -> Archives/été.TAR.GZ\nKEEP note.gz\nMOVE last.tar.gz -> Archives/last.tar.gz\n"
+        assert std.sys.Stdio.Capture.stderr_text()? == "Skipped invalid or hidden name\n"
+    }
+}
+
+test "an invalid destination prevents the entire preview" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Env.Test.push_arg("pdf")
+        std.sys.Env.Test.push_arg("../outside")
+        std.sys.Env.Test.push_arg("invoice.pdf")
+        main()?
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert std.sys.Stdio.Capture.stderr_text()? == "Usage: sorta-preview EXTENSION FOLDER FILENAME...\n"
+    }
+}

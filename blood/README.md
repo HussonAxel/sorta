@@ -33,3 +33,11 @@ Le code Rust, ses scripts d’installation et le site historique restent dans le
 - [Transfuse](https://github.com/s-kris/transfuse/blob/HEAD/src/app_tests.blood) et [Blood Web](https://github.com/anomalyco/blood-web/blob/HEAD/examples/blood-lang/worker/worker_tests.blood) illustrent les tests locaux avec entrées synthétiques. Pour les futurs tests disque, utiliser des dossiers temporaires avec nettoyage différé.
 
 Prochaine étape dans la [roadmap](../docs/blood-rewrite/ROADMAP.md) — charger des règles YAML en mémoire et comparer les décisions aux fixtures Rust avant toute écriture.
+
+## Conventions pour les prochains modules
+
+[Switchblade](https://github.com/anomalyco/switchblade/blob/63addd12b6861b5e75c6711b297fe5cae9e29952/docs/ARCHITECTURE.md) compose ses services au démarrage. Chaque fonction déclare uniquement les services qu’elle utilise. Pour Sorta, garder les règles et la planification pures, puis injecter le disque et l’horloge au moment de l’exécution. La CLI et la future interface partageront les mêmes décisions typées, comme la [bibliothèque et la CLI de Thorn](https://github.com/anomalyco/thorn/blob/HEAD/LIBRARY.md).
+
+Les tests de [session CLI](sorta_cli/src/main_tests.blood) remplacent les arguments et les flux du terminal en mémoire. Chaque scénario démarre avec un état indépendant. Pour reproduire un échec, lancer `blood test -k "mixed batch"` depuis ce dossier. Conserver le test du binaire en CI pour vérifier aussi le branchement réel des services.
+
+Pour Undo et Recover, reprendre les [simulations rejouables de Switchblade](https://github.com/anomalyco/switchblade/blob/63addd12b6861b5e75c6711b297fe5cae9e29952/docs/SIMULATION.md). Partir d’une arborescence fictive, enregistrer la suite des opérations et le point de panne, puis transformer chaque échec minimal en test de régression. Pour la future interface, prévoir un mode de démonstration sans fenêtre ni accès aux dossiers personnels.
