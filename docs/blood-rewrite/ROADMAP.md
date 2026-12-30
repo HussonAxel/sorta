@@ -1,6 +1,6 @@
 # Roadmap — Réécriture de Sorta en Blood (`blood-rewrite`)
 
-Ce document définit la feuille de route d'ingénierie pour réécrire **[Sorta](https://github.com/electr1fy0/sorta)** (base v0.21.0, ~59 350 lignes de Rust) en **[Blood](https://github.com/anomalyco/blood)** (`toolchain: "0.0.28"`) dans le fork **`HussonAxel/sorta`**, avec une sécurité durcie, **zéro télémétrie prouvée par le compilateur**, une vérification formelle du moteur transactionnel et une marge de customisation propre.
+Ce document définit la feuille de route d'ingénierie pour réécrire **[Sorta](https://github.com/electr1fy0/sorta)** (base v0.21.0, ~59 350 lignes de Rust) en **[Blood](https://github.com/anomalyco/blood)** (`toolchain: "0.0.28"`) dans le fork **`HussonAxel/sorta`**, avec une sécurité durcie, **objectif de zéro télémétrie**, une vérification formelle du moteur transactionnel et une marge de customisation propre.
 
 Documents compagnons :
 - **[Spécification fonctionnelle exhaustive (`FEATURES_SPEC.md`)](./FEATURES_SPEC.md)** — Inventaire complet des fonctionnalités extraites du code source Rust de Sorta (moteur, sécurité/watch, CLI/NLP/agents/Raycast, GUI desktop).
@@ -11,9 +11,9 @@ Documents compagnons :
 ## 1. Charte de sécurité, vie privée et objectifs du fork
 
 ### 1.1 Garanties structurelles non négociables
-1. **Zéro réseau, zéro télémétrie — prouvé statiquement (`caps`)** :
+1. **Réseau et télémétrie exclus du prototype Blood** :
    - Aucun membre du workspace (`sorta_words`, `sorta_parsers`, `sorta_core`, `sorta_os`, `sorta_cli`, `sorta_app`) ni aucun `Grant` transitif ne déclare la capacité `.Net`.
-   - `blood check` rejette à la compilation toute introduction de `std.sys.Net`, `pkg/http`, `pkg/tls` ou d'une dépendance réseau.
+   - Blood 0.0.28 refuse de fournir `std.sys.Net` au point d’entrée sans capacité correspondante. Une fonction isolée peut déclarer ce besoin. La CI contrôle aussi les manifestes. Voir [les limites](../../blood/README.md).
    - **Suppressions délibérées par rapport à l'upstream** : retrait complet de `sorta-update`, des sous-commandes CLI `update` / `finish-update`, du thread `sorta-update`, de la section auto-update dans Settings, du compteur d'installations `get.trysorta.app` (`install.sh` / `install.ps1`) et d'Umami (`docs/`). Les mises à jour se font exclusivement via Git / gestionnaire de paquets / builds reproductibles locaux.
 2. **Parseurs isolés sur fichiers hostiles (`caps: []`, zéro `needs`, zéro FFI)** :
    - `sorta_words` et `sorta_parsers` (YAML, HTML, OOXML/ODT/EPUB, PDF pur, EXIF, tags audio, GeoNames) n'ont aucune capacité système, aucun FFI et n'acceptent aucun service via `needs { ... }` : uniquement des fonctions pures sur `[u8]` / `str`.

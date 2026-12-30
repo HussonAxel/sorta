@@ -1,0 +1,38 @@
+namespace sorta_cli
+
+priv fn component(value: str) -> bool {
+    if value == "" || value.starts_with(".") || value.contains("/") || value.contains("\\") { return false }
+    for byte in std.bytes.of_str(value) {
+        if byte < 32 || byte == 127 { return false }
+    }
+    true
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let ext = std.sys.Env.arg(0) ?? ""
+    let folder = std.sys.Env.arg(1) ?? ""
+    if !component(ext) || !component(folder) || std.sys.Env.arg(2) is Option.None {
+        std.sys.Stdio.write_err_bytes("Usage: sorta-preview EXTENSION FOLDER FILENAME...\n")?
+        return
+    }
+    let rules = [sorta_core.Rule { extension: ext, action: sorta_core.Action.Move(folder) }]
+    let i = 2
+    while std.sys.Env.arg(i) is .Some(name) {
+        if component(name) {
+            match sorta_core.decide(name, rules) {
+                Option.Some(sorta_core.Action.Move(dest)) => std.sys.Stdio.write_out("MOVE $name -> $dest/$name\n")?
+                _ => std.sys.Stdio.write_out("KEEP $name\n")?
+            }
+        } else {
+            std.sys.Stdio.write_err_bytes("Skipped invalid or hidden name\n")?
+        }
+        i += 1
+    }
+}
+
+test "preview accepts simple names and rejects paths and terminal controls" {
+    assert component("a b.pdf")
+    for value in ["", ".", "..", ".env", "../a", "a\\b", "a\nb"] {
+        assert !component(value)
+    }
+}

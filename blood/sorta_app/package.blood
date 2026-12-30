@@ -1,0 +1,5 @@
+Package {
+    name: "sorta_app"
+    src: "src"
+    caps: []
+}

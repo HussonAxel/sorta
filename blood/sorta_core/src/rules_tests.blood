@@ -1,0 +1,29 @@
+namespace sorta_core
+
+test "leave stops later matching moves" {
+    let rules: Vec<Rule> = [
+        Rule { extension: "pdf", action: .Leave },
+        Rule { extension: ".PDF", action: .Move("Documents") }
+    ]
+    assert decide("Facture.PdF", rules) == .Some(.Leave)
+}
+
+test "compound extensions match the whole suffix in priority order" {
+    let rules: Vec<Rule> = [
+        Rule { extension: ".tar.gz", action: .Move("Archives") },
+        Rule { extension: "gz", action: .Move("Compressed") }
+    ]
+    assert decide("été.TAR.GZ", rules) == .Some(.Move("Archives"))
+    assert decide("report.gz", rules) == .Some(.Move("Compressed"))
+    assert decide("reportgz", rules) is .None
+    assert decide("report.gz.tmp", rules) is .None
+}
+
+test "missing extensions never become catch-all rules" {
+    let rules: Vec<Rule> = [
+        Rule { extension: "", action: .Leave },
+        Rule { extension: ".", action: .Leave }
+    ]
+    assert decide("README", rules) is .None
+    assert decide("draft.", rules) is .None
+}
