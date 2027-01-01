@@ -132,7 +132,13 @@ fn utf8_or_windows(bytes: &[u8]) -> String {
 /// The text of the parts of a zip file that `wanted` picks, as office documents and books are.
 fn packed(path: &Path, wanted: impl Fn(&str) -> bool) -> Option<String> {
     let mut zip = zip::ZipArchive::new(File::open(path).ok()?).ok()?;
-    let mut names: Vec<String> = zip.file_names().filter(|name| wanted(name)).map(str::to_owned).collect();
+    let mut names = Vec::new();
+    for name in zip.file_names() {
+        let name = name.ok()?;
+        if wanted(&name) {
+            names.push(name.into_owned());
+        }
+    }
     // `slide2` comes before `slide10`.
     names.sort_by(|a, b| (a.len(), a).cmp(&(b.len(), b)));
     let mut text = String::new();

@@ -1409,11 +1409,19 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
   const shelf = document.querySelector(".shelf"), side = document.querySelector(".side"), up = document.querySelector(".up");
 
   // Both lists of contents come from the sections.
-  const layer = (name, thing) => `<svg class="${thing ? "thing" : name}" viewBox="${thing ? "0 0 100 100" : "0 0 160 120"}"><use href="#${name}"/></svg>`;
+  const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[char]));
+  const layer = (name, thing) => `<svg class="${thing ? "thing" : escapeHtml(name)}" viewBox="${thing ? "0 0 100 100" : "0 0 160 120"}"><use href="#${escapeHtml(name)}"/></svg>`;
   for (const { id, dataset } of sections) {
-    const link = `<a href="#${id}">`;
-    side.insertAdjacentHTML("beforeend", `${link}${dataset.name}</a>`);
-    shelf.insertAdjacentHTML("beforeend", `${link}<i aria-hidden="true">${layer("back")}${layer(`in-${id}`, true)}${layer("lid")}</i>${dataset.name}</a>`);
+    const link = `<a href="#${escapeHtml(id)}">`;
+    const name = escapeHtml(dataset.name);
+    side.insertAdjacentHTML("beforeend", `${link}${name}</a>`);
+    shelf.insertAdjacentHTML("beforeend", `${link}<i aria-hidden="true">${layer("back")}${layer(`in-${id}`, true)}${layer("lid")}</i>${name}</a>`);
   }
 
   // Each heading gets the folder of its section.
@@ -1522,7 +1530,7 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
       const folder = note.querySelector(".to svg").outerHTML;
       for (const button of picks) button.addEventListener("click", () => {
         press(button);
-        note.innerHTML = `${button.dataset.if.split("|").map((part) => `<span>${part}</span>`).join("and")}<span class="sr">go to</span><b aria-hidden="true">→</b><span class="to">${folder}${button.dataset.to}</span>`;
+        note.innerHTML = `${button.dataset.if.split("|").map((part) => `<span>${escapeHtml(part)}</span>`).join("and")}<span class="sr">go to</span><b aria-hidden="true">→</b><span class="to">${folder}${escapeHtml(button.dataset.to)}</span>`;
       });
     }
   }

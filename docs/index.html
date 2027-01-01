@@ -980,7 +980,10 @@ Put back 10 files.</span></pre>
     const el = document.createElement("i");
     el.className = tiles[n] ? (letter === "o" || letter === "e" ? "tile dark" : "tile") : "dot";
     el.style.setProperty("--lie", `${[-2, 1.5, -1.5, 2, -2, 1.5][n]}deg`);
-    el.innerHTML = `${tiles[n] ? `<svg viewBox="0 0 84 100">${tiles[n]}</svg>` : ""}<b>${letter}</b>`;
+    if (tiles[n]) el.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 84 100">${tiles[n]}</svg>`);
+    const mark = document.createElement("b");
+    mark.textContent = letter;
+    el.append(mark);
     return el;
   }));
   const letters = [...word.children];

@@ -2202,7 +2202,7 @@ mod tests {
                 let mut entry = archive.by_index(i).unwrap();
                 let mut text = String::new();
                 std::io::Read::read_to_string(&mut entry, &mut text).unwrap();
-                (entry.name().to_owned(), text)
+                (entry.name().unwrap().into_owned(), text)
             })
             .collect();
         found.sort();

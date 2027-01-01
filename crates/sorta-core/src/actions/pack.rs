@@ -47,7 +47,13 @@ fn open(zip: &Path) -> io::Result<Option<ZipArchive<File>>> {
 /// The names in a zip, in lower case. There are none if there is no zip yet.
 pub(crate) fn names(zip: &Path) -> io::Result<HashSet<String>> {
     let archive = open(zip)?;
-    Ok(archive.iter().flat_map(ZipArchive::file_names).map(str::to_lowercase).collect())
+    let mut names = HashSet::new();
+    if let Some(archive) = archive {
+        for name in archive.file_names() {
+            names.insert(name?.to_lowercase());
+        }
+    }
+    Ok(names)
 }
 
 /// `name`, or `name 2` and so on, that isn't taken yet. It is taken from now on.
@@ -214,7 +220,8 @@ pub(crate) fn remove(zip: &Path, files: &[(&str, &str, u64)], temp: &Path, creat
     // would turn into a file. Such a zip stays as it is, with a spare copy of what was to be taken out.
     for i in 0..old.len() {
         let file = old.by_index_raw(i)?;
-        if !gone.contains(file.name()) && (file.encrypted() || file.is_symlink()) {
+        let name = file.name()?;
+        if !gone.contains(name.as_ref()) && (file.encrypted() || file.is_symlink()) {
             return Ok(());
         }
     }
@@ -222,7 +229,8 @@ pub(crate) fn remove(zip: &Path, files: &[(&str, &str, u64)], temp: &Path, creat
         writer.set_raw_comment(old.comment().into())?;
         for i in 0..old.len() {
             let file = old.by_index_raw(i)?;
-            if !gone.contains(file.name()) {
+            let name = file.name()?;
+            if !gone.contains(name.as_ref()) {
                 writer.raw_copy_file(file)?;
             }
         }
